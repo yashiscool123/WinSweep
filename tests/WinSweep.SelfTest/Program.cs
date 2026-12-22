@@ -153,6 +153,9 @@ internal static class Program
         var shader = rules.PathRules.FirstOrDefault(r => r.Id == "shader-caches");
         Check(shader != null && shader.Target.Contains("NV_Cache", StringComparison.OrdinalIgnoreCase), "NVIDIA driver cache is covered");
         Check(rules.PathRules.FirstOrDefault(r => r.Id == "windows-update-logs")?.Target.Contains("DataStore\\Logs", StringComparison.OrdinalIgnoreCase) == true, "update DataStore logs are covered");
+        Check(new[] { "explorer-icon-cache", "cryptnet-url-cache" }.All(id => rules.PathRules.Any(r => r.Id == id && r.DefaultSelected && r.Risk == RiskLevel.Safe)), "PrivaZer-style safe cache rules are on by default");
+        Check(new[] { "live-kernel-reports", "timeline-activity" }.All(id => rules.PathRules.Any(r => r.Id == id && !r.DefaultSelected && r.Risk == RiskLevel.Review)), "kernel report and Timeline history rules are opt-in");
+        Check(new[] { "open-save-window-position", "open-save-first-folder", "shellbags", "shellbags-no-roam" }.All(id => rules.RegistryRules.Any(r => r.Id == id && !r.DefaultSelected && !r.DefaultOn && r.Risk == RiskLevel.Review)), "new registry privacy rules are opt-in with backup");
 
         Check(new[] { "legacy-muicache", "user-assist", "last-visited-legacy", "map-network-drive-mru", "rdp-default-mru", "rdp-servers" }.All(id => rules.RegistryRules.Any(r => r.Id == id && !r.DefaultSelected && (r.Risk == RiskLevel.Review || r.Risk == RiskLevel.Caution))), "new registry history rules are opt-in");
         var leftoverPathRules = rules.PathRules.Where(r => r.Category == Categories.Leftovers).ToList();
