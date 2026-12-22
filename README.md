@@ -1,5 +1,9 @@
 # WinSweep AI Cleaner
 
+[![Latest release](https://img.shields.io/github/v/release/yashiscool123/WinSweep?label=release)](https://github.com/yashiscool123/WinSweep/releases/latest)
+[![Build main](https://github.com/yashiscool123/WinSweep/actions/workflows/build-main.yml/badge.svg?branch=main)](https://github.com/yashiscool123/WinSweep/actions/workflows/build-main.yml)
+[![SHA256SUMS.txt](https://img.shields.io/badge/checksums-SHA256SUMS.txt-blue)](https://github.com/yashiscool123/WinSweep/releases/latest/download/SHA256SUMS.txt)
+
 WinSweep is a Windows desktop app that finds reclaimable space and removes it on request. It is built with .NET 11 WinForms and keeps memory and CPU use low.
 
 It scans local disks and reports:
