@@ -224,7 +224,7 @@ LICENSE                       exclusive copyright license for YS
   keeps `bin`, `obj`, `build`, `dist` and `signing` (the local `.pfx`) out of Git.
 - Do not delete or change existing user backups, rules or app data outside a controlled test.
 
-## 9. Known limits (v1.2.2)
+## 9. Known limits (v1.2.3)
 
 - Tested in standard mode with synthetic fixtures and UIA checks. Admin mode is not covered by
   automated UI tests; test it by hand when admin-mode code changes.
@@ -233,7 +233,7 @@ LICENSE                       exclusive copyright license for YS
 - The installer is per-user (`PrivilegesRequired=lowest`) and installs under
   `%LOCALAPPDATA%\Programs\WinSweep`; it does not install a service or machine-wide registry keys.
 - Portable and installed builds both use `%LOCALAPPDATA%\WinSweep` for rules, backups and logs.
-- Version `1.2.2` lives in `WinSweep.App.csproj` (`Version`), `FileVersion` and
+- Version `1.2.3` lives in `WinSweep.App.csproj` (`Version`), `FileVersion` and
   `AppPaths.VersionLabel`; the release script rejects a mismatch.
 - Website deploys run on pushes to `main` that change `website/**` and on manual dispatch
   (`.github/workflows/deploy-website.yml`). The workflow runs `vercel pull --environment=production`
