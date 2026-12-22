@@ -163,6 +163,8 @@ This is the standard build for every change and release. The script builds Relea
 
 The version comes from `src\WinSweep.App\WinSweep.App.csproj` and must match `AppPaths.VersionLabel`. See `AGENTS.md` for the full build and release rules.
 
+On every push to `main`, GitHub Actions runs the same script (`.github/workflows/build-main.yml`) on `windows-latest` and uploads `dist\WinSweep.exe`, `dist\rules`, the portable ZIP, the installer and `dist\SHA256SUMS.txt` as the `WinSweep-dist` artifact. The workflow uses the `WINSWEEP_SIGN_CERT_BASE64` repository secret for a trusted certificate. When that secret is not set, it makes a local self-signed certificate.
+
 Signing: `scripts\sign.ps1` signs `dist\WinSweep.exe` and the installer with the same certificate, using `signtool.exe` if it is installed, or PowerShell `Set-AuthenticodeSignature` (no timestamp) if not. By default it uses the local self-signed certificate `signing\winsweep-codesign.pfx` (password `winsweep-local`), made by `scripts\new-codesign-cert.ps1`. Put a trusted `.pfx` path in `WINSWEEP_SIGN_CERT` and its password in `WINSWEEP_CERT_PASSWORD` to sign with a trusted certificate. A missing certificate stops the build.
 
 ## Project layout

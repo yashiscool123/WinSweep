@@ -58,7 +58,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-release.ps1
 ```
 
 Do not publish with a different `dotnet publish` command or different flags. This is the standard
-build for every change and every release.
+build for every change and every release. CI runs the same script on every push to `main` and
+uploads the `dist` outputs as the `WinSweep-dist` artifact (`.github/workflows/build-main.yml`).
 
 The script always does all of this in order:
 
@@ -164,6 +165,7 @@ installer\winsweep.iss         Inno Setup 6 installer script
 scripts\build-release.ps1      fixed build + self-test + publish + sign app + portable ZIP + installer + sign installer + SHA256SUMS.txt
 scripts\sign.ps1               signs files with signtool.exe or PowerShell Set-AuthenticodeSignature
 scripts\new-codesign-cert.ps1  makes the local self-signed signing certificate
+.github\workflows\build-main.yml  CI: runs build-release.ps1 on main and uploads dist artifacts
 ```
 
 ## 6. Rule database rules
