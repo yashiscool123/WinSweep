@@ -240,7 +240,7 @@ p-aomeipa	AOMEIPA	Any	Protect		Storage tool component data.
 p-caminova	Caminova	Any	Protect		Document tool component data.
 p-famatech	famatech	Any	Protect		Remote access vendor folder.
 p-klc	KLC	Any	Protect		Keyboard and language component data.
-c-icarus	Icaros	Registry	Candidate	Icaros	Icaros shell thumbnail and metadata cache.
+p-icarus	Icaros	Any	Protect		Icaros shell thumbnailer is bundled with installed codec packs (K-Lite). Never report as a leftover.
 c-sfvip	SFVIP	Registry	Candidate	SFVIP	SFVIP player settings.
 c-i4tool	i4Tool	Registry	Candidate	i4Tool	i4Tool device utility settings.
 p-jetbrains	JetBrains	Any	Protect		Vendor folder with multiple IDE products.
