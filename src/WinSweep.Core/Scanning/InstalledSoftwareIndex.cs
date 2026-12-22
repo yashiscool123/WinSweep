@@ -212,9 +212,10 @@ public sealed class InstalledSoftwareIndex
         var tokens = NameTokens(name);
         if (tokens.Count == 0) return true; // Generic or meaningless name; do not guess.
         if (tokens.Any(_tokens.Contains)) return true;
-        // Also compare compact forms so "Node.js", "@codebufffreebuff-desktop" and "IPTVnator" match.
+        // Also compare compact forms so "Node.js" and "@codebufffreebuff-desktop" match, and so a
+        // short name such as "SFVIP" matches an installed shortcut name such as "SFVipPlayer".
         var compact = Compact(name);
-        if (compact.Length >= 4 && _compacts.Any(c => compact.Contains(c, StringComparison.OrdinalIgnoreCase))) return true;
+        if (compact.Length >= 4 && _compacts.Any(c => compact.Contains(c, StringComparison.OrdinalIgnoreCase) || c.Contains(compact, StringComparison.OrdinalIgnoreCase))) return true;
         return false;
     }
 

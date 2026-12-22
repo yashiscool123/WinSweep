@@ -264,7 +264,7 @@ p-ashampoo	Ashampoo	Any	Protect		Vendor folder with multiple products.
 p-iobit	IObit	Any	Protect		Vendor folder with multiple products.
 p-revo	Revo Uninstaller	Any	Protect		Vendor folder with uninstall tools.
 c-7zip-any	7-Zip	Any	Candidate	7-Zip	7-Zip file manager data.
-c-apowersoft	Apowersoft	Any	Candidate	Apowersoft	Apowersoft app data.
+p-apowersoft	Apowersoft	Any	Protect		Vendor folder with multiple products. Never report as a leftover.
 c-tixati	Tixati	Any	Candidate	Tixati	Tixati torrent client data.
 c-windirstat	WinDirStat	Any	Candidate	WinDirStat	WinDirStat disk usage analyzer data.
 c-pyscripter	PyScripter	Any	Candidate	PyScripter	PyScripter editor data.

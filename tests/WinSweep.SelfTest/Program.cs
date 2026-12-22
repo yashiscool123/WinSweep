@@ -135,6 +135,7 @@ internal static class Program
         Check(new[] { "WinSparkle", "Caphyon", "Jedi", "JetBrains", "Adobe", "Google" }.All(n => rules.LeftoverRules.Any(r => r.Name.Equals(n, StringComparison.OrdinalIgnoreCase) && r.Action == LeftoverAction.Protect)), "leftover database protects shared vendor and updater folders");
         Check(new[] { "7-Zip", "Tixati", "WinDirStat", "Spotify", "HandBrake", "WinRAR" }.All(n => rules.LeftoverRules.Any(r => r.Name.Equals(n, StringComparison.OrdinalIgnoreCase) && r.Action == LeftoverAction.Candidate && r.Owner.Length > 0)), "leftover database has known app candidates with owners");
         Check(new[] { "Thunderbird", "Waterfox", "Signal", "WhatsApp", "Discord", "Notion", "obs-studio", "LastPass", "Bitwarden", "1Password", "KeePass", "Steam" }.All(n => rules.LeftoverRules.Any(r => r.Name.Equals(n, StringComparison.OrdinalIgnoreCase) && r.Action == LeftoverAction.Protect) && !rules.LeftoverRules.Any(r => r.Name.Equals(n, StringComparison.OrdinalIgnoreCase) && r.Action == LeftoverAction.Candidate)), "user-data folders are protected, not leftover candidates");
+        Check(rules.LeftoverRules.Any(r => r.Name.Equals("Apowersoft", StringComparison.OrdinalIgnoreCase) && r.Action == LeftoverAction.Protect) && !rules.LeftoverRules.Any(r => r.Name.Equals("Apowersoft", StringComparison.OrdinalIgnoreCase) && r.Action == LeftoverAction.Candidate), "Apowersoft vendor folder is protected because installed ApowerPDF uses it");
         Check(!rules.LeftoverRules.Any(r => r.Action == LeftoverAction.Candidate && LeftoverKnowledge.IsProtected(rules.LeftoverRules, r.Name, r.Scope == LeftoverScope.Registry ? LeftoverScope.Registry : LeftoverScope.Folder)), "no leftover candidate is also protected");
 
         var userTemp = rules.PathRules.FirstOrDefault(r => r.Id == "user-temp");
@@ -393,6 +394,8 @@ internal static class Program
             Check(index.IsLikelyInstalled("KeepMe"), "installed app name matches its folder");
             Check(index.IsLikelyInstalled("nodejs"), "installed app compact name matches folder without punctuation");
             Check(index.IsLikelyInstalled("@opencodedesktop-updater"), "installed app name matches compound folder name");
+            var portableIndex = InstalledSoftwareIndex.FromApps(("SFVipPlayer", (string?)null, (string?)null));
+            Check(portableIndex.IsLikelyInstalled("SFVIP"), "installed shortcut name matches the short SFVIP portable key name");
             Check(index.IsLikelyInstalled("Microsoft"), "protected system name is never a leftover");
             Check(index.IsLikelyInstalled("Common Files"), "shared system component folder is never a leftover");
             Check(index.IsLikelyInstalled("WinSweep"), "WinSweep app data is never flagged as a leftover");
