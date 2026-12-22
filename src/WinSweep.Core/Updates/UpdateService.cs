@@ -336,8 +336,25 @@ public static class UpdateService
     }
 
     /// <summary>
+    /// Builds the hidden cmd helper command: run the installer silently, delete the downloaded
+    /// installer, remove the empty Updates folder, then start the updated app again.
+    /// </summary>
+    public static string BuildInstallerHelperCommand(string installerPath, string appExePath)
+    {
+        var updatesDir = Path.GetDirectoryName(installerPath);
+        var command = $"/c \"\"{installerPath}\" {InstallerSilentArgs} & del /f /q \"{installerPath}\" >nul 2>&1";
+        if (!string.IsNullOrEmpty(updatesDir) &&
+            string.Equals(Path.GetFullPath(updatesDir).TrimEnd('\\', '/'), Path.GetFullPath(AppPaths.UpdatesDir).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
+        {
+            command += $" & rd \"{updatesDir}\" >nul 2>&1";
+        }
+        command += $" & start \"\" \"{appExePath}\"\"";
+        return command;
+    }
+
+    /// <summary>
     /// Starts a hidden helper that runs the installer silently after this process exits,
-    /// then starts the updated app again.
+    /// removes the downloaded installer and restarts the app.
     /// </summary>
     public static void StartInstallerAndRestart(string installerPath, string appExePath)
     {
@@ -346,14 +363,54 @@ public static class UpdateService
         if (string.IsNullOrWhiteSpace(appExePath))
             throw new ArgumentException("The app path is empty.", nameof(appExePath));
 
-        var command = $"/c \"\"{installerPath}\" {InstallerSilentArgs} & start \"\" \"{appExePath}\"\"";
+        var command = BuildInstallerHelperCommand(installerPath, appExePath);
         var psi = new ProcessStartInfo("cmd.exe", command)
         {
             UseShellExecute = false,
             CreateNoWindow = true,
             WindowStyle = ProcessWindowStyle.Hidden,
-            WorkingDirectory = Path.GetDirectoryName(installerPath) ?? AppPaths.DataDir
+            WorkingDirectory = AppPaths.DataDir
         };
         Process.Start(psi);
+    }
+
+    /// <summary>
+    /// Removes downloaded update installers and partial downloads from the Updates folder.
+    /// If the folder is empty after this, it is removed too. Returns the number of deleted files.
+    /// </summary>
+    public static int CleanupDownloadedInstallers(string? updatesDir = null)
+    {
+        var dir = updatesDir ?? AppPaths.UpdatesDir;
+        if (!Directory.Exists(dir)) return 0;
+
+        int removed = 0;
+        try
+        {
+            foreach (var pattern in new[] { "WinSweep-Setup-*.exe", "WinSweep-Setup-*.partial" })
+            {
+                foreach (var file in Directory.EnumerateFiles(dir, pattern))
+                {
+                    try
+                    {
+                        File.Delete(file);
+                        removed++;
+                    }
+                    catch
+                    {
+                        // A locked file is left for the next startup.
+                    }
+                }
+            }
+
+            if (!Directory.EnumerateFileSystemEntries(dir).Any())
+            {
+                try { Directory.Delete(dir); } catch { }
+            }
+        }
+        catch
+        {
+            // Cleanup must never stop the app from starting.
+        }
+        return removed;
     }
 }

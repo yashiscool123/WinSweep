@@ -4,6 +4,7 @@ using WinSweep.App.Theme;
 using WinSweep.App.Views;
 using WinSweep.Core.Cleaning;
 using WinSweep.Core.Scanning;
+using WinSweep.Core.Updates;
 using WinSweep.Core.Utilities;
 
 namespace WinSweep.App;
@@ -185,6 +186,9 @@ public sealed class MainForm : Form
     {
         try
         {
+            var removed = UpdateService.CleanupDownloadedInstallers();
+            if (removed > 0)
+                AppPaths.WriteLog($"Removed {removed} downloaded update file(s) after restart.");
             await _updates.CheckAsync(manual: false);
             if (!_updates.UpdateAvailable || _updates.InstallInitiated) return;
             var version = _updates.Latest?.Version ?? "new";

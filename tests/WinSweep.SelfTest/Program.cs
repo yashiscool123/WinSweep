@@ -843,6 +843,32 @@ internal static class Program
             Check(UpdateService.IsInstalledCopy(Path.Combine(AppPaths.LocalAppData, "Programs", "WinSweep", "WinSweep.exe")), "per-user install folder is detected");
             Check(!UpdateService.IsInstalledCopy(Path.Combine(root, "WinSweep.exe")), "portable folder is not an installed copy");
 
+            var helperInstaller = Path.Combine(root, "WinSweep-Setup-9.9.9.exe");
+            var helperApp = Path.Combine(root, "WinSweep.exe");
+            var helperCommand = UpdateService.BuildInstallerHelperCommand(helperInstaller, helperApp);
+            Check(helperCommand.Contains($"del /f /q \"{helperInstaller}\""), "update helper deletes the downloaded installer");
+            Check(helperCommand.Contains(UpdateService.InstallerSilentArgs), "update helper runs the silent installer");
+            Check(helperCommand.Contains($"start \"\" \"{helperApp}\""), "update helper restarts the app");
+            Check(!helperCommand.Contains("rd "), "update helper does not remove a folder outside Updates");
+
+            var updatesDir = NewTempDir("update-cleanup");
+            try
+            {
+                File.WriteAllBytes(Path.Combine(updatesDir, "WinSweep-Setup-1.2.2.exe"), new byte[] { 1, 2, 3 });
+                File.WriteAllBytes(Path.Combine(updatesDir, "WinSweep-Setup-1.2.2.exe.partial"), new byte[] { 4, 5 });
+                File.WriteAllText(Path.Combine(updatesDir, "keep.txt"), "stay");
+                Check(UpdateService.CleanupDownloadedInstallers(updatesDir) == 2, "cleanup removes the installer and partial download");
+                Check(!File.Exists(Path.Combine(updatesDir, "WinSweep-Setup-1.2.2.exe")), "downloaded installer is gone from Updates");
+                Check(!File.Exists(Path.Combine(updatesDir, "WinSweep-Setup-1.2.2.exe.partial")), "partial download is gone from Updates");
+                Check(File.Exists(Path.Combine(updatesDir, "keep.txt")), "cleanup keeps unrelated files");
+                Check(Directory.Exists(updatesDir), "Updates folder stays when it is not empty");
+                File.Delete(Path.Combine(updatesDir, "keep.txt"));
+                Check(UpdateService.CleanupDownloadedInstallers(updatesDir) == 0, "cleanup on an empty Updates folder deletes nothing");
+                Check(!Directory.Exists(updatesDir), "empty Updates folder is removed");
+                Check(UpdateService.CleanupDownloadedInstallers(updatesDir) == 0, "cleanup with a missing Updates folder is safe");
+            }
+            finally { SafeDelete(updatesDir); }
+
             var settingsPath = Path.Combine(root, "settings.json");
             var defaults = UpdateSettingsStore.Load(settingsPath);
             Check(defaults.AutoUpdate, "auto-update is on by default");

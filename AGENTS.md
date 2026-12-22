@@ -224,7 +224,7 @@ LICENSE                       exclusive copyright license for YS
   keeps `bin`, `obj`, `build`, `dist` and `signing` (the local `.pfx`) out of Git.
 - Do not delete or change existing user backups, rules or app data outside a controlled test.
 
-## 9. Known limits (v1.2.1)
+## 9. Known limits (v1.2.2)
 
 - Tested in standard mode with synthetic fixtures and UIA checks. Admin mode is not covered by
   automated UI tests; test it by hand when admin-mode code changes.
@@ -233,7 +233,7 @@ LICENSE                       exclusive copyright license for YS
 - The installer is per-user (`PrivilegesRequired=lowest`) and installs under
   `%LOCALAPPDATA%\Programs\WinSweep`; it does not install a service or machine-wide registry keys.
 - Portable and installed builds both use `%LOCALAPPDATA%\WinSweep` for rules, backups and logs.
-- Version `1.2.1` lives in `WinSweep.App.csproj` (`Version`), `FileVersion` and
+- Version `1.2.2` lives in `WinSweep.App.csproj` (`Version`), `FileVersion` and
   `AppPaths.VersionLabel`; the release script rejects a mismatch.
 - Website deploys run on pushes to `main` that change `website/**` and on manual dispatch
   (`.github/workflows/deploy-website.yml`). The workflow runs `vercel pull --environment=production`
@@ -246,7 +246,9 @@ LICENSE                       exclusive copyright license for YS
 - Auto-update runs only for the installed app (`%LOCALAPPDATA%\Programs\WinSweep`). It downloads
   `WinSweep-Setup-<version>.exe` to `%LOCALAPPDATA%\WinSweep\Updates`, verifies the SHA-256 from
   the feed, runs the installer silently (`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART
-  /CLOSEAPPLICATIONS`) and restarts the app. The portable build checks for updates and opens
+  /CLOSEAPPLICATIONS`), deletes the downloaded installer from `%LOCALAPPDATA%\WinSweep\Updates`
+  and restarts the app. The helper deletes the installer after the installer exits, and the
+  restarted app also removes leftover installers on startup. The portable build checks for updates and opens
   the website instead. The auto-update toggle is stored in
   `%LOCALAPPDATA%\WinSweep\settings.json`.
 - Version is always shown in the window title, the sidebar footer, the landing badge and the

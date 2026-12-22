@@ -22,20 +22,20 @@ The prebuilt app is in `dist\WinSweep.exe` (self-contained, single file). Start 
 
 Other release files in `dist`:
 
-- `WinSweep-Portable-1.2.1.zip`: extract the folder and run the signed `WinSweep.exe`. No install is needed. Keep the `rules` folder beside the exe.
-- `WinSweep-Setup-1.2.1.exe`: per-user installer (no administrator rights needed). It installs to `%LOCALAPPDATA%\Programs\WinSweep` and adds Start Menu and optional desktop shortcuts. Uninstalling keeps your rules, backups and logs in `%LOCALAPPDATA%\WinSweep`.
+- `WinSweep-Portable-1.2.2.zip`: extract the folder and run the signed `WinSweep.exe`. No install is needed. Keep the `rules` folder beside the exe.
+- `WinSweep-Setup-1.2.2.exe`: per-user installer (no administrator rights needed). It installs to `%LOCALAPPDATA%\Programs\WinSweep` and adds Start Menu and optional desktop shortcuts. Uninstalling keeps your rules, backups and logs in `%LOCALAPPDATA%\WinSweep`.
 - `SHA256SUMS.txt`: SHA-256 checksums of `WinSweep.exe`, the portable ZIP and the installer. Every build rewrites this file.
 
 The portable and installed builds both keep rules, backups and logs in `%LOCALAPPDATA%\WinSweep`.
 
 ## Website, updates and About
 
-New in 1.2.0: Vercel website at <https://winsweep.vercel.app> with download page and privacy policy, startup update check and auto-update, version shown in every main view and the window title, and an About page with YS credits and the exclusive copyright license. Version 1.2.1 is the auto-update test release.
+New in 1.2.0: Vercel website at <https://winsweep.vercel.app> with download page and privacy policy, startup update check and auto-update, version shown in every main view and the window title, and an About page with YS credits and the exclusive copyright license. Version 1.2.1 was the auto-update test release. Version 1.2.2 deletes the downloaded installer after a successful update and restart.
 
 - Website: <https://winsweep.vercel.app> (Vercel project `winsweep`, source in `website/`). It has the download page, the privacy policy at `/privacy`, and the update feed at `/api/update` (static fallback at `/update.json`).
 - The website tells about the app, lists the download files (installer, portable ZIP, checksums), and shows the latest version from the update feed. The feed reads the latest stable GitHub release and returns the version, installer link, portable link, checksums link and installer SHA-256.
 - The app checks `https://winsweep.vercel.app/api/update` at startup. The version is always shown in the window title, the sidebar footer, the landing badge and the About page.
-- Auto-update is on by default for the installed app (`%LOCALAPPDATA%\Programs\WinSweep`). When a newer version is found, WinSweep downloads `WinSweep-Setup-<version>.exe` to `%LOCALAPPDATA%\WinSweep\Updates`, checks its SHA-256 against the feed, runs the installer silently and restarts the app. The **About** page has **Check for updates**, **Install update** and the **Install updates automatically** checkbox. The choice is saved in `%LOCALAPPDATA%\WinSweep\settings.json`.
+- Auto-update is on by default for the installed app (`%LOCALAPPDATA%\Programs\WinSweep`). When a newer version is found, WinSweep downloads `WinSweep-Setup-<version>.exe` to `%LOCALAPPDATA%\WinSweep\Updates`, checks its SHA-256 against the feed, runs the installer silently, deletes the downloaded installer from `%LOCALAPPDATA%\WinSweep\Updates` and restarts the app. The **About** page has **Check for updates**, **Install update** and the **Install updates automatically** checkbox. The choice is saved in `%LOCALAPPDATA%\WinSweep\settings.json`.
 - The portable build checks for updates and offers the website link when a newer version is found. It does not install the per-user app by itself.
 - The About page credits the developer, YS, and links to the GitHub profile <https://www.github.com/yashiscool123> and the project <https://github.com/yashiscool123/WinSweep>. It also shows the exclusive copyright license for YS.
 - Privacy: the app has no telemetry or analytics. The update check sends no personal data. Read the full policy at <https://winsweep.vercel.app/privacy>.
