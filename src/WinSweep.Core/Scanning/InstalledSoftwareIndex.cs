@@ -81,10 +81,10 @@ public sealed class InstalledSoftwareIndex
         return index;
     }
 
-    public static InstalledSoftwareIndex Load(ScanContext? ctx = null)
+    public static InstalledSoftwareIndex Load(ScanContext? ctx = null, string[]? uninstallRoots = null)
     {
         var index = new InstalledSoftwareIndex();
-        foreach (var rootPath in UninstallRoots)
+        foreach (var rootPath in uninstallRoots ?? UninstallRoots)
         {
             ctx?.CancellationToken.ThrowIfCancellationRequested();
             if (!RegistryPathParser.TryParse(rootPath, out var hive, out _, out var rootSubKey)) continue;
@@ -100,7 +100,8 @@ public sealed class InstalledSoftwareIndex
                     {
                         using var entry = root.OpenSubKey(subName, writable: false);
                         if (entry == null) continue;
-                        if (IsTruthy(entry.GetValue("SystemComponent")) || IsTruthy(entry.GetValue("WindowsInstaller"))) continue;
+                        // SystemComponent hides updates and components. Windows Installer (MSI) entries are real apps.
+                        if (IsTruthy(entry.GetValue("SystemComponent"))) continue;
                         if (!string.IsNullOrWhiteSpace(entry.GetValue("ParentKeyName") as string)) continue;
                         var releaseType = entry.GetValue("ReleaseType") as string ?? "";
                         if (releaseType.Contains("Update", StringComparison.OrdinalIgnoreCase) ||
@@ -129,7 +130,77 @@ public sealed class InstalledSoftwareIndex
                 // Continue with the other registry views.
             }
         }
+
+        // Extra installed-app signals. These only add names, so they can only hide possible leftovers.
+        foreach (var path in AppPathsRegistryRoots) index.AddSubKeyNames(path, ctx);
+        index.AddSubKeyNames(@"HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages", ctx);
+        index.AddStartMenuShortcuts(Path.Combine(WinSweep.Core.Utilities.AppPaths.RoamingAppData, @"Microsoft\Windows\Start Menu\Programs"), ctx);
+        index.AddStartMenuShortcuts(Path.Combine(WinSweep.Core.Utilities.AppPaths.ProgramDataDir, @"Microsoft\Windows\Start Menu\Programs"), ctx);
         return index;
+    }
+
+    private static readonly string[] AppPathsRegistryRoots =
+    {
+        @"HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths",
+        @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths",
+        @"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths"
+    };
+
+    private void AddSubKeyNames(string registryPath, ScanContext? ctx)
+    {
+        ctx?.CancellationToken.ThrowIfCancellationRequested();
+        if (!RegistryPathParser.TryParse(registryPath, out var hive, out _, out var subKey)) return;
+        try
+        {
+            using var baseKey = RegistryPathParser.OpenBase(hive);
+            using var root = baseKey.OpenSubKey(subKey, writable: false);
+            if (root == null) return;
+            foreach (var name in root.GetSubKeyNames())
+            {
+                ctx?.CancellationToken.ThrowIfCancellationRequested();
+                var main = name.Split('_', 2)[0];
+                AddTokens(main);
+                AddCompact(main);
+                if (!main.Equals(name, StringComparison.Ordinal)) AddTokens(name);
+            }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+        }
+    }
+
+    private void AddStartMenuShortcuts(string root, ScanContext? ctx)
+    {
+        if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) return;
+        var stack = new Stack<(string Dir, int Depth)>();
+        stack.Push((root, 0));
+        while (stack.Count > 0)
+        {
+            ctx?.CancellationToken.ThrowIfCancellationRequested();
+            var (dir, depth) = stack.Pop();
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(dir, "*.lnk"))
+                {
+                    var stem = Path.GetFileNameWithoutExtension(file);
+                    AddTokens(stem);
+                    AddCompact(stem);
+                }
+                if (depth >= 1) continue;
+                foreach (var sub in Directory.EnumerateDirectories(dir))
+                {
+                    try
+                    {
+                        if ((File.GetAttributes(sub) & (FileAttributes.ReparsePoint | FileAttributes.System)) != 0) continue;
+                        stack.Push((sub, depth + 1));
+                    }
+                    catch { }
+                }
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+            {
+            }
+        }
     }
 
     /// <summary>True when the folder or key name probably belongs to an installed app, or must never be flagged.</summary>

@@ -859,6 +859,7 @@ public sealed class ResultsView : UserControl
         Categories.OldDrivers => IconKind.Wrench,
         Categories.OldInstallers => IconKind.Package,
         Categories.AppLogs => IconKind.AppWindow,
+        Categories.BrowserCleaning => IconKind.Globe,
         Categories.DeveloperCaches => IconKind.Code,
         Categories.Leftovers => IconKind.Package,
         Categories.Registry => IconKind.Database,

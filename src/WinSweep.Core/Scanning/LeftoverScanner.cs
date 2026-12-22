@@ -5,9 +5,9 @@ using WinSweep.Core.Utilities;
 namespace WinSweep.Core.Scanning;
 
 /// <summary>
-/// Finds direct child folders under the rule target roots whose names do not match any
-/// installed app. Every candidate is measured with the normal directory scanner and is
-/// reported as one reviewable item. Rules of this type are off by default.
+/// Finds direct child folders under the rule target roots that clearly belong to an uninstalled app.
+/// Only names in leftover-rules.tsv with Action=Candidate are reported; Protect names, installed apps,
+/// generic names and unknown names are skipped. This keeps false positives low. Rules are opt-in.
 /// </summary>
 public static class LeftoverScanner
 {
@@ -15,6 +15,8 @@ public static class LeftoverScanner
     {
         var items = new List<CleanItem>();
         if (rule.DefaultSelected) return items; // Leftover rules are always opt-in.
+        var knowledge = ctx.Rules.LeftoverRules;
+        if (knowledge.Count == 0) return items; // Without the safe knowledge base, do not guess.
         index ??= InstalledSoftwareIndex.Load(ctx);
         var sensitive = CollectSensitivePaths(ctx);
 
@@ -51,13 +53,15 @@ public static class LeftoverScanner
 
                     var name = Path.GetFileName(child);
                     if (string.IsNullOrWhiteSpace(name)) continue;
-                    if (index.IsLikelyInstalled(name)) continue;
+                    var candidate = LeftoverKnowledge.FindReportableCandidate(knowledge, index.IsLikelyInstalled, name, LeftoverScope.Folder);
+                    if (candidate == null) continue; // Unknown, generic, protected or installed name: leave it alone.
                     if (OverlapsSensitive(child, sensitive)) continue;
 
                     var found = PathScanner.ScanDirectoryRule(rule, ctx, child, $"{name} (uninstalled app leftover)");
                     foreach (var item in found)
                     {
-                        item.Description = $"{rule.Description} Folder: {PathUtil.FriendlyPath(child)}.";
+                        var owner = string.IsNullOrWhiteSpace(candidate.Owner) ? "its app" : candidate.Owner;
+                        item.Description = $"{rule.Description} Folder named for {owner}, which is not in Installed apps. {candidate.Description}".Trim();
                         items.Add(item);
                     }
                 }

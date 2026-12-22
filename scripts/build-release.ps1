@@ -86,9 +86,15 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed." }
 $publishedExe = Join-Path $publishDir "WinSweep.exe"
 $publishedRules = Join-Path $publishDir "rules"
 if (-not (Test-Path -LiteralPath $publishedExe)) { throw "Published app was not found: $publishedExe" }
-if (-not (Test-Path -LiteralPath (Join-Path $publishedRules "cleanup-rules.tsv"))) {
-    throw "Published rules were not found: $publishedRules"
+foreach ($ruleFile in @("cleanup-rules.tsv", "registry-rules.tsv", "browser-rules.tsv", "leftover-rules.tsv", "installer-aliases.tsv", "ai-keywords.txt")) {
+    if (-not (Test-Path -LiteralPath (Join-Path $publishedRules $ruleFile))) {
+        throw "Published rule file was not found: $ruleFile in $publishedRules"
+    }
 }
+
+Write-Host "== Compact rules =="
+& $selfTest --compact-rules $publishedRules
+if ($LASTEXITCODE -ne 0) { throw "Rule compaction failed." }
 
 # dist\WinSweep.exe + dist\rules stay as the direct-run app.
 $distDir = Join-Path $root "dist"

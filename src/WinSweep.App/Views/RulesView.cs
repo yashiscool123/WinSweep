@@ -54,7 +54,7 @@ public sealed class RulesView : UserControl
 
         // Toolbar.
         _toolbar = new Panel { Dock = DockStyle.Fill, BackColor = Palette.Bg, Margin = Padding.Empty };
-        _segment = new SegmentControl { BackColor = Palette.Bg, Items = new[] { "File rules", "Registry rules" } };
+        _segment = new SegmentControl { BackColor = Palette.Bg, Items = new[] { "File rules", "Browser rules", "Registry rules" } };
         _infoLabel = new Label { AutoSize = false, BackColor = Palette.Bg, ForeColor = Palette.TextMuted, Font = UiFont.Small, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
         _segment.SelectedIndexChanged += (_, _) => RebuildGrid();
         _toolbar.Controls.Add(_segment);
@@ -82,7 +82,7 @@ public sealed class RulesView : UserControl
             ForeColor = Palette.TextMuted,
             Font = UiFont.Body,
             TextAlign = ContentAlignment.MiddleCenter,
-            Text = "No rules are loaded.\r\nOpen the rules folder and check cleanup-rules.tsv and registry-rules.tsv.",
+            Text = "No rules are loaded.\r\nOpen the rules folder and check the bundled rule files.",
             Visible = false,
             Padding = new Padding(Palette.S(this, 24))
         };
@@ -144,7 +144,7 @@ public sealed class RulesView : UserControl
         int S(int px) => Palette.S(this, px);
         int w = _toolbar.ClientSize.Width;
         int h = _toolbar.ClientSize.Height;
-        int segW = S(270);
+        int segW = S(390);
         _segment.SetBounds(0, Math.Max(0, (h - S(36)) / 2), segW, S(36));
         _infoLabel.SetBounds(segW + S(14), 0, Math.Max(20, w - segW - S(14)), h);
     }
@@ -161,7 +161,7 @@ public sealed class RulesView : UserControl
             _rules = new RuleSet();
         }
 
-        string info = $"{_rules.PathRules.Count} file rules  ·  {_rules.RegistryRules.Count} registry rules  ·  {_rules.AiKeywords.Count} AI keywords  ·  {_rules.Aliases.Count} installer aliases";
+        string info = $"{_rules.PathRules.Count} file rules  ·  {_rules.BrowserRules.Count} browser rules  ·  {_rules.RegistryRules.Count} registry rules  ·  {_rules.LeftoverRules.Count} leftover rules  ·  {_rules.AiKeywords.Count} AI keywords  ·  {_rules.Aliases.Count} aliases";
         if (_rules.Warnings.Count > 0) info += $"  ·  {_rules.Warnings.Count} warning(s): {_rules.Warnings[0]}";
         _infoLabel.Text = info;
         _infoLabel.ForeColor = _rules.Warnings.Count > 0 ? Palette.Amber : Palette.TextMuted;
@@ -170,7 +170,9 @@ public sealed class RulesView : UserControl
 
     private void RebuildGrid()
     {
-        bool fileTab = _segment.SelectedIndex == 0;
+        int tab = _segment.SelectedIndex;
+        bool registryTab = tab == 2;
+        bool browserTab = tab == 1;
         _grid.SuspendLayout();
         _grid.Rows.Clear();
         _grid.Columns.Clear();
@@ -178,25 +180,30 @@ public sealed class RulesView : UserControl
         int S(int px) => Palette.S(this, px);
         var cellPad = new Padding(S(4), 0, S(4), 0);
         _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "RULE", Width = S(182), Resizable = DataGridViewTriState.False, DefaultCellStyle = { ForeColor = Palette.Text, SelectionForeColor = Palette.Text, Font = UiFont.SmallBold, Padding = cellPad } });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "CATEGORY", Width = S(152), Resizable = DataGridViewTriState.False, DefaultCellStyle = { ForeColor = Palette.TextMuted, SelectionForeColor = Palette.TextMuted, Padding = cellPad } });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = browserTab ? "BROWSER" : "CATEGORY", Width = S(152), Resizable = DataGridViewTriState.False, DefaultCellStyle = { ForeColor = Palette.TextMuted, SelectionForeColor = Palette.TextMuted, Padding = cellPad } });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "TYPE", Width = S(116), Resizable = DataGridViewTriState.False, DefaultCellStyle = { ForeColor = Palette.TextMuted, SelectionForeColor = Palette.TextMuted, Padding = cellPad } });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "RISK", Width = S(64), Resizable = DataGridViewTriState.False, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleCenter, Padding = cellPad } });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "DEFAULT", Width = S(62), Resizable = DataGridViewTriState.False, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleCenter, Padding = cellPad } });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = fileTab ? "TARGET" : "REGISTRY PATH", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 46, MinimumWidth = S(130), DefaultCellStyle = { ForeColor = Palette.TextMuted, SelectionForeColor = Palette.TextMuted, Padding = cellPad } });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = registryTab ? "REGISTRY PATH" : "TARGET", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 46, MinimumWidth = S(130), DefaultCellStyle = { ForeColor = Palette.TextMuted, SelectionForeColor = Palette.TextMuted, Padding = cellPad } });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "DESCRIPTION", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 54, MinimumWidth = S(140), DefaultCellStyle = { ForeColor = Palette.TextMuted, SelectionForeColor = Palette.TextMuted, Padding = cellPad } });
 
-        if (fileTab)
+        void StyleRow(DataGridViewRow row, RiskLevel risk, bool defaultOn)
         {
-            foreach (var rule in _rules.PathRules)
+            row.Height = S(40);
+            row.Cells[3].Style.ForeColor = Palette.RiskColor(risk);
+            row.Cells[3].Style.SelectionForeColor = Palette.RiskColor(risk);
+            row.Cells[3].Style.Font = UiFont.SmallBold;
+            row.Cells[4].Style.ForeColor = defaultOn ? Palette.Text : Palette.TextDim;
+            row.Cells[4].Style.SelectionForeColor = row.Cells[4].Style.ForeColor;
+        }
+
+        if (!registryTab)
+        {
+            var rules = browserTab ? _rules.BrowserRules : _rules.PathRules;
+            foreach (var rule in rules)
             {
-                int idx = _grid.Rows.Add(rule.Name, rule.Category, rule.TypeLabel, rule.RiskLabel, rule.DefaultOn ? "On" : "Off", rule.Target, rule.Description);
-                var row = _grid.Rows[idx];
-                row.Height = S(40);
-                row.Cells[3].Style.ForeColor = Palette.RiskColor(rule.Risk);
-                row.Cells[3].Style.SelectionForeColor = Palette.RiskColor(rule.Risk);
-                row.Cells[3].Style.Font = UiFont.SmallBold;
-                row.Cells[4].Style.ForeColor = rule.DefaultOn ? Palette.Text : Palette.TextDim;
-                row.Cells[4].Style.SelectionForeColor = row.Cells[4].Style.ForeColor;
+                int idx = _grid.Rows.Add(rule.Name, browserTab ? rule.Browser : rule.Category, rule.TypeLabel, rule.RiskLabel, rule.DefaultOn ? "On" : "Off", rule.Target, rule.Description);
+                StyleRow(_grid.Rows[idx], rule.Risk, rule.DefaultOn);
             }
         }
         else
@@ -204,13 +211,7 @@ public sealed class RulesView : UserControl
             foreach (var rule in _rules.RegistryRules)
             {
                 int idx = _grid.Rows.Add(rule.Name, rule.Category, rule.TypeLabel, rule.RiskLabel, rule.DefaultOn ? "On" : "Off", rule.Path, rule.Description);
-                var row = _grid.Rows[idx];
-                row.Height = S(40);
-                row.Cells[3].Style.ForeColor = Palette.RiskColor(rule.Risk);
-                row.Cells[3].Style.SelectionForeColor = Palette.RiskColor(rule.Risk);
-                row.Cells[3].Style.Font = UiFont.SmallBold;
-                row.Cells[4].Style.ForeColor = rule.DefaultOn ? Palette.Text : Palette.TextDim;
-                row.Cells[4].Style.SelectionForeColor = row.Cells[4].Style.ForeColor;
+                StyleRow(_grid.Rows[idx], rule.Risk, rule.DefaultOn);
             }
         }
 
@@ -243,7 +244,9 @@ public sealed class RulesView : UserControl
             new[]
             {
                 "File rules: cleanup-rules.tsv",
+                "Browser database: browser-rules.tsv",
                 "Registry rules: registry-rules.tsv",
+                "Leftover knowledge base: leftover-rules.tsv",
                 "Aliases and AI keywords are restored too"
             },
             "Backup and cleanup logs are not touched.",

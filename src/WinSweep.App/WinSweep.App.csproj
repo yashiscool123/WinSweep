@@ -10,8 +10,8 @@
     <AssemblyName>WinSweep</AssemblyName>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.2.3</Version>
-    <FileVersion>1.2.3.0</FileVersion>
+    <Version>1.3.0</Version>
+    <FileVersion>1.3.0.0</FileVersion>
     <Product>WinSweep AI Cleaner</Product>
     <AssemblyTitle>WinSweep AI Cleaner</AssemblyTitle>
     <Description>Find and remove AI app leftovers, Windows junk, old drivers, old installers and registry traces.</Description>

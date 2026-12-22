@@ -1,0 +1,391 @@
+# WinSweep uninstalled-app leftover knowledge base (flat TSV).
+# Columns: Id, Name, Scope, Action, Owner, Description
+# Scope: Any | Folder | Registry
+# Action: Protect | Candidate
+# Protect: never report this folder or key as a leftover.
+# Candidate: report only when the folder or key is present, the owner app is not installed, and the name is not protected.
+# Unknown names are never reported. This keeps false positives low.
+# Sources: vendor guidance and Windows cleanup research on leftover AppData, ProgramData, Program Files and registry keys.
+Id	Name	Scope	Action	Owner	Description
+p-microsoft	Microsoft	Any	Protect		Windows and Microsoft shared components.
+p-windows	Windows	Any	Protect		Windows system data.
+p-windowsapps	WindowsApps	Any	Protect		Protected Windows app folder.
+p-modifiablewindowsapps	ModifiableWindowsApps	Any	Protect		Windows managed app folder.
+p-packages	Packages	Any	Protect		Microsoft Store package data.
+p-programs	Programs	Folder	Protect		Per-user Programs root.
+p-temp	Temp	Any	Protect		Temporary folder used by many apps.
+p-tmp	Tmp	Any	Protect		Temporary folder used by many apps.
+p-common	Common	Any	Protect		Shared component folder.
+p-commonfiles	Common Files	Any	Protect		Shared component folder.
+p-packagecache	Package Cache	Any	Protect		Installer package cache.
+p-default	Default	Any	Protect		Shared default profile folder.
+p-classes	Classes	Registry	Protect		Registry class registration.
+p-policies	Policies	Registry	Protect		Group Policy registry data.
+p-registeredapplications	RegisteredApplications	Registry	Protect		Windows registered application list.
+p-wow6432node	WOW6432Node	Registry	Protect		32-bit registry view of HKLM.
+p-clients	Clients	Registry	Protect		Windows component store clients.
+p-syncengines	SyncEngines	Any	Protect		Windows sync framework data.
+p-syncframework	Sync Framework	Any	Protect		Windows sync framework data.
+p-internetexplorer	Internet Explorer	Any	Protect		Legacy Windows browser components.
+p-windowsdefender	Windows Defender	Any	Protect		Windows security component.
+p-windowsmail	Windows Mail	Any	Protect		Windows component.
+p-windowsmediaplayer	Windows Media Player	Any	Protect		Windows component.
+p-windowsnt	Windows NT	Any	Protect		Windows component.
+p-windowsphotoviewer	Windows Photo Viewer	Any	Protect		Windows component.
+p-windowssidebar	Windows Sidebar	Any	Protect		Windows component.
+p-windowspowershell	Windows PowerShell	Any	Protect		PowerShell runtime data.
+p-powershell	PowerShell	Any	Protect		PowerShell runtime data.
+p-comms	Comms	Any	Protect		Windows communications component.
+p-connecteddevicesplatform	ConnectedDevicesPlatform	Any	Protect		Windows device platform data.
+p-publish	Publish	Any	Protect		Windows publish cache.
+p-placeholdertilelogo	PlaceholderTileLogoFolder	Any	Protect		Windows shell tile cache.
+p-isolatedstorage	IsolatedStorage	Any	Protect		.NET isolated storage.
+p-virtualstore	VirtualStore	Any	Protect		Windows file virtualization store.
+p-peerdistrepub	PeerDistRepub	Any	Protect		Windows BranchCache data.
+p-history	History	Any	Protect		Shared history folder.
+p-grouppolicy	GroupPolicy	Any	Protect		Windows policy cache.
+p-applicationdata	Application Data	Any	Protect		Legacy shell folder.
+p-localsettings	Local Settings	Any	Protect		Legacy shell folder.
+p-templates	Templates	Any	Protect		Windows templates folder.
+p-startmenu	Start Menu	Folder	Protect		Start menu shortcuts.
+p-sendto	SendTo	Any	Protect		Windows Send To folder.
+p-recent	Recent	Any	Protect		Windows Recent folder.
+p-network	Network	Any	Protect		Windows network shortcuts.
+p-printhood	PrintHood	Any	Protect		Windows printer folder.
+p-cookies	Cookies	Any	Protect		Legacy Windows cookie folder.
+p-nethood	NetHood	Any	Protect		Legacy Windows network folder.
+p-printers	Printers	Any	Protect		Windows printers folder.
+p-crashdumps	CrashDumps	Any	Protect		Windows crash dump folder.
+p-elevateddiagnostics	ElevatedDiagnostics	Any	Protect		Windows diagnostics folder.
+p-winsweep	WinSweep	Any	Protect		WinSweep app data, rules, backups and logs.
+p-sift	Sift	Any	Protect		Sibling app data on this PC.
+p-pcmanagerstore	PC Manager Store	Any	Protect		Microsoft PC Manager store data.
+p-mspcmanager	MSPCManager	Any	Protect		Microsoft PC Manager data.
+p-appinsights	AppInsights	Any	Protect		Application Insights shared data.
+p-appdatalow	AppDataLow	Any	Protect		Legacy low-privilege AppData folder.
+p-changetracker	ChangeTracker	Any	Protect		Windows change tracking data.
+p-companynameunknown	Company_Name_Unknown	Any	Protect		Vendor placeholder folder.
+p-cvsm	CvsM	Any	Protect		Windows shared component.
+p-defaultuserenvironment	DefaultUserEnvironment	Any	Protect		Windows default environment.
+p-dashboard	Dashboard	Any	Protect		Windows shell data.
+p-gsettings	gsettings	Any	Protect		GTK settings store.
+p-inetcache	INetCache	Any	Protect		Windows Internet cache.
+p-webcache	WebCache	Any	Protect		Windows Internet cache database.
+p-fontcache	FontCache	Any	Protect		Windows font cache folder.
+p-microsoftnet	Microsoft.NET	Registry	Protect		.NET runtime registration.
+p-mssqlserver	Microsoft SQL Server	Any	Protect		Microsoft SQL Server components.
+p-installshield	InstallShield Installation Information	Any	Protect		InstallShield uninstall metadata.
+p-windowskits	Windows Kits	Any	Protect		Windows SDK components.
+p-workflowmanager	Workflow Manager Tools	Any	Protect		Windows component.
+p-xboxservice	XboxService	Any	Protect		Xbox service data.
+p-iis	IIS	Any	Protect		Internet Information Services.
+p-usoprivate	USOPrivate	Any	Protect		Windows Update Orchestrator data.
+p-usoshared	USOShared	Any	Protect		Windows Update Orchestrator data.
+p-updshl	UpdShl	Any	Protect		Windows Update shell data.
+p-boostinterprocess	boost_interprocess	Any	Protect		Boost shared memory folder.
+p-toastnotification	ToastNotificationManagerCompat	Any	Protect		Windows notification component.
+p-identityservice	.IdentityService	Any	Protect		Windows identity component.
+p-speech	Speech	Any	Protect		Windows speech data.
+p-publishers	Publishers	Any	Protect		Windows publisher data.
+p-acsdk	AcSdkInsLog	Any	Protect		Installer component log.
+p-gtk	gtk-2.0	Any	Protect		GTK runtime data.
+p-babl	babl-0.1	Any	Protect		GEGL runtime data.
+p-sentry	Sentry	Any	Protect		Crash reporting component data.
+p-netscape	Netscape	Any	Protect		Legacy Netscape component data.
+p-nullsoft	Nullsoft	Any	Protect		NSIS installer component data.
+p-sysinternals	Sysinternals	Any	Protect		Windows Sysinternals tools data.
+p-gnu	GNU	Any	Protect		GNU runtime data.
+p-xamarin	Xamarin	Any	Protect		Xamarin runtime data.
+p-advinstanalytics	AdvinstAnalytics	Any	Protect		Advanced Installer telemetry folder.
+p-chromefortesting	Chrome for Testing	Any	Protect		Automation browser data.
+p-cef	CEF	Any	Protect		Chromium Embedded Framework shared data.
+p-electron	Electron	Any	Protect		Electron shared data.
+p-electronbackend	electron-backend	Any	Protect		Electron shared data.
+p-add0n	com.add0n.native_client	Any	Protect		Browser extension native client.
+p-packagemanagement	PackageManagement	Any	Protect		PowerShell package management data.
+p-uwp	UWP	Any	Protect		Generic Windows component name.
+p-username	User Name	Any	Protect		Generic placeholder folder.
+p-xdgdata	xdg.data	Any	Protect		XDG shared data folder.
+p-xdgcache	xdg.cache	Any	Protect		XDG shared cache folder.
+p-xdgconfig	xdg.config	Any	Protect		XDG shared config folder.
+p-gradle-wrapper	.gradle-wrapper	Any	Protect		Shared tool wrapper data.
+p-dotnet	dotnet	Any	Protect		.NET runtime data.
+p-msbuild	MSBuild	Any	Protect		Build tool data.
+p-node	node	Any	Protect		Node.js runtime shared data.
+p-npm	npm	Any	Protect		npm package manager data.
+p-npmcache	npm-cache	Any	Protect		npm cache.
+p-nuget	NuGet	Any	Protect		NuGet package manager data.
+p-pip	pip	Any	Protect		Python pip data.
+p-yarn	Yarn	Any	Protect		Yarn package manager data.
+p-bun	Bun	Any	Protect		Bun runtime data.
+p-composer	Composer	Any	Protect		PHP Composer data.
+p-cargo	Cargo	Any	Protect		Rust Cargo data.
+p-rustup	rustup	Any	Protect		Rust toolchain data.
+p-go	Go	Any	Protect		Go toolchain data.
+p-gobuild	go-build	Any	Protect		Go build cache.
+p-gradle	Gradle	Any	Protect		Gradle build cache.
+p-maven	Maven	Any	Protect		Maven repository.
+p-m2	.m2	Any	Protect		Maven local repository.
+p-android	Android	Any	Protect		Android SDK data.
+p-python	Python	Any	Protect		Python runtime data.
+p-python3	Python3	Any	Protect		Python runtime data.
+p-aspnet	ASP.NET	Any	Protect		ASP.NET runtime data.
+p-nodegyp	node-gyp	Any	Protect		Node.js native build data.
+p-typescript	TypeScript	Any	Protect		TypeScript compiler data.
+p-fnm	fnm	Any	Protect		Node version manager data.
+p-pypa	pypa	Any	Protect		Python packaging data.
+p-prisma	Prisma	Any	Protect		Prisma ORM data.
+p-playwright	ms-playwright-go	Any	Protect		Browser automation runtime.
+p-azurefunctions	AzureFunctionsTools	Any	Protect		Azure Functions tools data.
+p-ngrok	ngrok	Any	Protect		Tunneling tool data.
+p-rune	rune	Any	Protect		Rune tool data.
+p-sourcery	Sourcery	Any	Protect		Code tool data.
+p-nextjs	nextjs-nodejs	Any	Protect		Next.js tool data.
+p-kotlin	Kotlin	Any	Protect		Kotlin compiler data.
+p-privazer	PrivaZer	Any	Protect		Cleaner component data.
+p-java	Java	Any	Protect		Java runtime data.
+p-jre	JRE	Any	Protect		Java runtime data.
+p-jdk	JDK	Any	Protect		Java development kit data.
+p-vb	VB	Any	Protect		Visual Basic runtime data.
+p-qt	Qt	Any	Protect		Qt runtime data.
+p-gstreamer	GStreamer	Any	Protect		GStreamer runtime data.
+p-directx	DirectX	Any	Protect		DirectX component data.
+p-intel	Intel	Any	Protect		Hardware vendor and driver data.
+p-amd	AMD	Any	Protect		Hardware vendor and driver data.
+p-amdc	Advanced Micro Devices	Any	Protect		Hardware vendor and driver data.
+p-nvidia	NVIDIA	Any	Protect		Hardware vendor and driver data.
+p-nvidiac	NVIDIA Corporation	Any	Protect		Hardware vendor and driver data.
+p-realtek	Realtek	Any	Protect		Hardware vendor and driver data.
+p-synaptics	Synaptics	Any	Protect		Hardware vendor and driver data.
+p-alps	ALPS	Any	Protect		Hardware vendor and driver data.
+p-elan	ELAN	Any	Protect		Hardware vendor and driver data.
+p-cypress	Cypress	Any	Protect		Hardware vendor and driver data.
+p-wacom	Wacom	Any	Protect		Hardware vendor and driver data.
+p-broadcom	Broadcom	Any	Protect		Hardware vendor and driver data.
+p-qualcomm	Qualcomm	Any	Protect		Hardware vendor and driver data.
+p-atheros	Atheros	Any	Protect		Hardware vendor and driver data.
+p-marvell	Marvell	Any	Protect		Hardware vendor and driver data.
+p-via	VIA	Any	Protect		Hardware vendor and driver data.
+p-s3	S3	Any	Protect		Hardware vendor and driver data.
+p-s3graphics	S3 Graphics	Any	Protect		Hardware vendor and driver data.
+p-ageia	Ageia Technologies	Any	Protect		Hardware vendor and driver data.
+p-ati	ATI Technologies	Any	Protect		Hardware vendor and driver data.
+p-asio	ASIO	Any	Protect		Audio driver data.
+p-bcm	BCM4378X	Any	Protect		Wireless driver data.
+p-cosmicbyte	Cosmic Byte	Any	Protect		Hardware vendor data.
+p-ene	ENE	Any	Protect		Hardware control data.
+p-energb	ENE_RGB_HAL	Any	Protect		Hardware control data.
+p-nahimic	Nahimic	Any	Protect		Audio software component.
+p-avolute	A-Volute	Any	Protect		Audio software component.
+p-lightingservice	LightingService	Any	Protect		Hardware lighting service data.
+p-nuvoton	Nuvoton	Any	Protect		Hardware vendor data.
+p-patriot	Patriot	Any	Protect		Hardware vendor data.
+p-sonix	Sonix	Any	Protect		Hardware vendor data.
+p-sis	Silicon Integrated Systems	Any	Protect		Hardware vendor data.
+p-asus	ASUS	Any	Protect		Hardware vendor data.
+p-acer	Acer	Any	Protect		Hardware vendor data.
+p-dell	Dell	Any	Protect		Hardware vendor data.
+p-hp	HP	Any	Protect		Hardware vendor data.
+p-hewlettpackard	Hewlett-Packard	Any	Protect		Hardware vendor data.
+p-lenovo	Lenovo	Any	Protect		Hardware vendor data.
+p-toshiba	Toshiba	Any	Protect		Hardware vendor data.
+p-samsung	Samsung	Any	Protect		Hardware vendor data.
+p-lg	LG	Any	Protect		Hardware vendor data.
+p-sony	Sony	Any	Protect		Hardware vendor data.
+p-logitech	Logitech	Any	Protect		Hardware vendor data.
+p-razer	Razer	Any	Protect		Hardware vendor data.
+p-corsair	Corsair	Any	Protect		Hardware vendor data.
+p-kingston	Kingston	Any	Protect		Hardware vendor data.
+p-sandisk	SanDisk	Any	Protect		Hardware vendor data.
+p-seagate	Seagate	Any	Protect		Hardware vendor data.
+p-westerndigital	Western Digital	Any	Protect		Hardware vendor data.
+p-wdc	WDC	Any	Protect		Hardware vendor data.
+p-canon	Canon	Any	Protect		Printer vendor data.
+p-epson	Epson	Any	Protect		Printer vendor data.
+p-brother	Brother	Any	Protect		Printer vendor data.
+p-xerox	Xerox	Any	Protect		Printer vendor data.
+p-lexmark	Lexmark	Any	Protect		Printer vendor data.
+p-creative	Creative	Any	Protect		Audio vendor data.
+p-soundblaster	Sound Blaster	Any	Protect		Audio vendor data.
+p-khronos	Khronos	Any	Protect		Graphics API runtime data.
+p-khronosgroup	Khronos Group	Any	Protect		Graphics API runtime data.
+p-oem	OEM	Any	Protect		Original equipment manufacturer data.
+p-partner	Partner	Any	Protect		OEM partner data.
+p-pdsdk	PDSDK	Any	Protect		Shared SDK data.
+p-rpackage	rpackage	Any	Protect		R package data.
+p-syncintegration	SyncIntegrationClients	Any	Protect		Windows sync client data.
+p-tap0901	TAP0901	Any	Protect		VPN network adapter data.
+p-sharkdivert	SharkDivert	Any	Protect		Network driver data.
+p-winpcap	WinPcap	Any	Protect		Network capture driver data.
+p-qtwebengine	QtWebEngine	Any	Protect		Qt web engine shared data.
+p-webview2	EBWebView	Any	Protect		WebView2 runtime component data.
+p-crashpad	Crashpad	Any	Protect		Crash reporter shared data.
+p-squirreltemp	SquirrelTemp	Any	Protect		Squirrel updater temp folder.
+p-apple	Apple	Any	Protect		Vendor folder with multiple products.
+p-norton	Norton	Any	Protect		Security vendor folder.
+p-nordsec	NordSec	Any	Protect		Security vendor folder.
+p-cloudflare	Cloudflare	Any	Protect		Cloudflare WARP and agent components.
+p-winsparkle	WinSparkle	Any	Protect		Updater library used by many apps.
+p-caphyon	Caphyon	Any	Protect		Advanced Installer updater component.
+p-jxbrowser	JxBrowser	Any	Protect		Embedded Chromium component.
+p-jedi	Jedi	Any	Protect		Shared library data.
+p-goprogramming	GoProgrammingLanguage	Any	Protect		Go toolchain registration.
+p-lav	LAV	Any	Protect		LAV audio and video filter components.
+p-madshi	madshi	Any	Protect		madVR video renderer components.
+p-mediainfo	MediaInfo	Any	Protect		MediaInfo library components.
+p-gabest	Gabest	Any	Protect		DirectShow filter components.
+p-mpcbe	MPC-BE Filters	Any	Protect		Media player filter components.
+p-mpchc	MPC-HC	Any	Protect		Media player filter components.
+p-aomeipa	AOMEIPA	Any	Protect		Storage tool component data.
+p-caminova	Caminova	Any	Protect		Document tool component data.
+p-famatech	famatech	Any	Protect		Remote access vendor folder.
+p-klc	KLC	Any	Protect		Keyboard and language component data.
+c-icarus	Icaros	Registry	Candidate	Icaros	Icaros shell thumbnail and metadata cache.
+c-sfvip	SFVIP	Registry	Candidate	SFVIP	SFVIP player settings.
+c-i4tool	i4Tool	Registry	Candidate	i4Tool	i4Tool device utility settings.
+p-jetbrains	JetBrains	Any	Protect		Vendor folder with multiple IDE products.
+p-adobe	Adobe	Any	Protect		Vendor folder with multiple products.
+p-google	Google	Any	Protect		Vendor folder with multiple products.
+p-mozilla	Mozilla	Any	Protect		Vendor folder with multiple products.
+p-opera	Opera Software	Any	Protect		Vendor folder with multiple browser editions.
+p-brave	BraveSoftware	Any	Protect		Vendor folder with browser components.
+p-vivaldi	Vivaldi	Any	Protect		Vendor folder with browser profiles.
+p-yandex	Yandex	Any	Protect		Vendor folder with browser and cloud components.
+p-malwarebytes	Malwarebytes	Any	Protect		Security vendor folder.
+p-avast	AVAST Software	Any	Protect		Security vendor folder.
+p-avg	AVG	Any	Protect		Security vendor folder.
+p-kaspersky	Kaspersky Lab	Any	Protect		Security vendor folder.
+p-bitdefender	Bitdefender	Any	Protect		Security vendor folder.
+p-eset	ESET	Any	Protect		Security vendor folder.
+p-mcafee	McAfee	Any	Protect		Security vendor folder.
+p-avira	Avira	Any	Protect		Security vendor folder.
+p-ccleaner	Piriform	Any	Protect		Vendor folder with cleaner tools.
+p-ashampoo	Ashampoo	Any	Protect		Vendor folder with multiple products.
+p-iobit	IObit	Any	Protect		Vendor folder with multiple products.
+p-revo	Revo Uninstaller	Any	Protect		Vendor folder with uninstall tools.
+c-7zip-any	7-Zip	Any	Candidate	7-Zip	7-Zip file manager data.
+c-apowersoft	Apowersoft	Any	Candidate	Apowersoft	Apowersoft app data.
+c-tixati	Tixati	Any	Candidate	Tixati	Tixati torrent client data.
+c-windirstat	WinDirStat	Any	Candidate	WinDirStat	WinDirStat disk usage analyzer data.
+c-pyscripter	PyScripter	Any	Candidate	PyScripter	PyScripter editor data.
+c-picbackman	PicBackMan	Folder	Candidate	PicBackMan	PicBackMan backup tool data.
+c-fxsound	FxSound	Any	Candidate	FxSound	FxSound audio enhancer data.
+c-fxsoundllc	FxSound LLC	Folder	Candidate	FxSound	FxSound program folder.
+c-maxtv	MAXTV	Folder	Candidate	MAXTV	MAXTV app data.
+c-gopro	GoPro	Folder	Candidate	GoPro	GoPro app data.
+c-macrorit	Macrorit	Folder	Candidate	Macrorit	Macrorit disk tool data.
+c-debloattv	DeBloatTV	Any	Candidate	DeBloatTV	DeBloatTV app data.
+p-thunderbird	Thunderbird	Any	Protect		Thunderbird mail profiles and settings. User data; never report as a leftover.
+p-waterfox	Waterfox	Folder	Protect		Waterfox browser profiles. User data; never report as a leftover.
+c-nodejs-folder	nodejs	Folder	Candidate	Node.js	Node.js runtime folder.
+c-nodejs-reg	Node.js	Registry	Candidate	Node.js	Node.js registry settings.
+c-spotify	Spotify	Folder	Candidate	Spotify	Spotify music app data.
+p-discord	Discord	Folder	Protect		Discord chat data. User data; never report as a leftover.
+p-slack	Slack	Folder	Protect		Slack chat data. User data; never report as a leftover.
+p-zoom	Zoom	Folder	Protect		Zoom meeting data. User data; never report as a leftover.
+p-steam	Steam	Folder	Protect		Steam client, game files and local user data. User data; never report as a leftover.
+p-skype	Skype	Folder	Protect		Skype chat data. User data; never report as a leftover.
+p-telegramdesktop	Telegram Desktop	Folder	Protect		Telegram Desktop chat data. User data; never report as a leftover.
+p-whatsapp	WhatsApp	Folder	Protect		WhatsApp chat data. User data; never report as a leftover.
+p-viber	Viber	Folder	Protect		Viber chat data. User data; never report as a leftover.
+p-signal	Signal	Folder	Protect		Signal chat data. User data; never report as a leftover.
+p-notion	Notion	Folder	Protect		Notion workspace data. User data; never report as a leftover.
+p-obsidian	Obsidian	Folder	Protect		Obsidian notes data. User data; never report as a leftover.
+p-dropbox	Dropbox	Folder	Protect		Dropbox sync data. User data; never report as a leftover.
+c-ccleaner	CCleaner	Any	Candidate	CCleaner	CCleaner cleaner app data.
+c-teamviewer	TeamViewer	Any	Candidate	TeamViewer	TeamViewer remote access data.
+c-anydesk	AnyDesk	Any	Candidate	AnyDesk	AnyDesk remote access data.
+c-utorrent	uTorrent	Folder	Candidate	uTorrent	uTorrent client data.
+c-bittorrent	BitTorrent	Folder	Candidate	BitTorrent	BitTorrent client data.
+c-qbittorrent	qBittorrent	Folder	Candidate	qBittorrent	qBittorrent client data.
+c-vlc	VLC	Any	Candidate	VLC media player	VLC media player settings.
+c-audacity	Audacity	Folder	Candidate	Audacity	Audacity audio editor data.
+p-obsstudio	obs-studio	Folder	Protect		OBS Studio scenes, profiles and stream keys. User data; never report as a leftover.
+c-handbrake	HandBrake	Folder	Candidate	HandBrake	HandBrake video converter data.
+c-gimp	GIMP	Folder	Candidate	GIMP	GIMP image editor data.
+c-blender	Blender Foundation	Folder	Candidate	Blender	Blender 3D app data.
+c-inkscape	Inkscape	Folder	Candidate	Inkscape	Inkscape editor data.
+c-krita	Krita	Folder	Candidate	Krita	Krita editor data.
+c-paintdotnet	paint.net	Folder	Candidate	paint.net	Paint.NET editor data.
+c-winrar	WinRAR	Folder	Candidate	WinRAR	WinRAR settings.
+c-everything	Everything	Any	Candidate	Everything	Everything search settings.
+c-code	Code	Folder	Candidate	Visual Studio Code	Visual Studio Code editor data.
+c-powertoys	PowerToys	Folder	Candidate	PowerToys	PowerToys settings.
+c-docker	Docker	Folder	Candidate	Docker Desktop	Docker Desktop data.
+c-githubdesktop	GitHub Desktop	Folder	Candidate	GitHub Desktop	GitHub Desktop settings.
+c-postman	Postman	Folder	Candidate	Postman	Postman API client data.
+c-insomnia	Insomnia	Folder	Candidate	Insomnia	Insomnia API client data.
+c-figma	Figma	Folder	Candidate	Figma	Figma desktop app data.
+p-evernote	Evernote	Folder	Protect		Evernote notes data. User data; never report as a leftover.
+p-todoist	Todoist	Folder	Protect		Todoist task data. User data; never report as a leftover.
+p-clickup	ClickUp	Folder	Protect		ClickUp task data. User data; never report as a leftover.
+p-webex	Webex	Folder	Protect		Webex meeting data. User data; never report as a leftover.
+c-logmein	LogMeIn	Folder	Candidate	LogMeIn	LogMeIn remote access data.
+p-lastpass	LastPass	Folder	Protect		LastPass vault data. Sensitive data; never report as a leftover.
+p-bitwarden	Bitwarden	Folder	Protect		Bitwarden vault data. Sensitive data; never report as a leftover.
+p-1password	1Password	Folder	Protect		1Password vault data. Sensitive data; never report as a leftover.
+p-keepass	KeePass	Folder	Protect		KeePass password data. Sensitive data; never report as a leftover.
+c-nordvpn	NordVPN	Folder	Candidate	NordVPN	NordVPN client data.
+c-expressvpn	ExpressVPN	Folder	Candidate	ExpressVPN	ExpressVPN client data.
+c-surfshark	Surfshark	Folder	Candidate	Surfshark	Surfshark client data.
+c-protonvpn	ProtonVPN	Folder	Candidate	Proton VPN	Proton VPN client data.
+c-mullvad	Mullvad	Folder	Candidate	Mullvad VPN	Mullvad VPN client data.
+c-tailscale	Tailscale	Folder	Candidate	Tailscale	Tailscale client data.
+p-openvpn	OpenVPN	Folder	Protect		OpenVPN configs and keys. Credentials; never report as a leftover.
+p-wireguard	WireGuard	Folder	Protect		WireGuard tunnel configs and keys. Credentials; never report as a leftover.
+c-realvnc	RealVNC	Folder	Candidate	RealVNC	RealVNC client data.
+c-tightvnc	TightVNC	Folder	Candidate	TightVNC	TightVNC client data.
+c-putty	PuTTY	Folder	Candidate	PuTTY	PuTTY settings.
+p-winscp	WinSCP	Folder	Protect		WinSCP settings and saved sessions. Credentials; never report as a leftover.
+p-filezilla	FileZilla	Folder	Protect		FileZilla settings and saved sites. Credentials; never report as a leftover.
+c-wireshark	Wireshark	Folder	Candidate	Wireshark	Wireshark settings.
+c-nmap	Nmap	Folder	Candidate	Nmap	Nmap settings.
+c-virtualbox	VirtualBox	Folder	Candidate	Oracle VM VirtualBox	VirtualBox app data.
+c-vmware	VMware	Folder	Candidate	VMware Workstation	VMware app data.
+c-mpv	mpv	Folder	Candidate	mpv	mpv player settings.
+c-potplayer	PotPlayer	Folder	Candidate	PotPlayer	PotPlayer settings.
+c-kmplayer	KMPlayer	Folder	Candidate	KMPlayer	KMPlayer settings.
+c-foobar2000	foobar2000	Folder	Candidate	foobar2000	foobar2000 player data.
+c-musicbee	MusicBee	Folder	Candidate	MusicBee	MusicBee player data.
+c-aimp	AIMP	Folder	Candidate	AIMP	AIMP player data.
+c-itunes	iTunes	Folder	Candidate	iTunes	iTunes app data.
+c-quicktime	QuickTime	Folder	Candidate	QuickTime	QuickTime app data.
+c-affinity	Affinity	Folder	Candidate	Affinity	Affinity design suite data.
+c-corel	Corel	Folder	Candidate	Corel	Corel app data.
+c-autodesk	Autodesk	Folder	Candidate	Autodesk	Autodesk app data.
+c-sketchup	SketchUp	Folder	Candidate	SketchUp	SketchUp app data.
+c-unity	Unity	Folder	Candidate	Unity	Unity editor data.
+c-ea	Electronic Arts	Folder	Candidate	EA app	EA app data.
+c-origin	Origin	Folder	Candidate	Origin	Origin client data.
+c-battlenet	Battle.net	Folder	Candidate	Battle.net	Battle.net client data.
+c-ubisoft	Ubisoft Game Launcher	Folder	Candidate	Ubisoft Connect	Ubisoft Connect data.
+c-gog	GOG.com	Folder	Candidate	GOG Galaxy	GOG Galaxy data.
+c-rockstar	Rockstar Games	Folder	Candidate	Rockstar Games Launcher	Rockstar launcher data.
+c-riot	Riot Games	Folder	Candidate	Riot Client	Riot Client data.
+c-roblox	Roblox	Folder	Candidate	Roblox	Roblox player data.
+c-curseforge	CurseForge	Folder	Candidate	CurseForge	CurseForge app data.
+c-overwolf	Overwolf	Folder	Candidate	Overwolf	Overwolf app data.
+c-msiafterburner	MSI Afterburner	Folder	Candidate	MSI Afterburner	MSI Afterburner settings.
+c-cpuid	CPUID	Any	Candidate	CPUID	CPU-Z and HWMonitor vendor data.
+c-cpuidsoftware	CPUID Software	Folder	Candidate	CPUID	CPUID software data.
+c-hwinfo	HWiNFO	Folder	Candidate	HWiNFO	HWiNFO hardware monitor data.
+c-crystaldiskinfo	CrystalDiskInfo	Folder	Candidate	CrystalDiskInfo	CrystalDiskInfo disk monitor data.
+c-crystaldiskmark	CrystalDiskMark	Folder	Candidate	CrystalDiskMark	CrystalDiskMark benchmark data.
+c-gpuz	GPU-Z	Folder	Candidate	GPU-Z	GPU-Z settings.
+c-auslogics	Auslogics	Folder	Candidate	Auslogics	Vendor cleaner tools data.
+c-glary	Glary Utilities	Folder	Candidate	Glary Utilities	Glary Utilities data.
+c-wise	Wise Registry Cleaner	Folder	Candidate	Wise Registry Cleaner	Wise tools data.
+c-nero	Nero	Folder	Candidate	Nero	Nero app data.
+c-imgeburn	ImgBurn	Folder	Candidate	ImgBurn	ImgBurn settings.
+c-dtools	DAEMON Tools	Folder	Candidate	DAEMON Tools	DAEMON Tools data.
+c-ultraiso	UltraISO	Folder	Candidate	UltraISO	UltraISO settings.
+c-rufus	Rufus	Folder	Candidate	Rufus	Rufus settings.
+c-balena	balenaEtcher	Folder	Candidate	balenaEtcher	balenaEtcher data.
+c-notepadpp	Notepad++	Folder	Candidate	Notepad++	Notepad++ settings.
+c-sublime	Sublime Text	Folder	Candidate	Sublime Text	Sublime Text data.
+c-atom	Atom	Folder	Candidate	Atom	Atom editor data.
+c-brackets	Brackets	Folder	Candidate	Brackets	Brackets editor data.
+c-eclipse	Eclipse	Folder	Candidate	Eclipse	Eclipse IDE data.
+c-libreoffice	LibreOffice	Folder	Candidate	LibreOffice	LibreOffice settings.
+c-openoffice	OpenOffice	Folder	Candidate	OpenOffice	Apache OpenOffice settings.
+c-foxit	Foxit	Folder	Candidate	Foxit	Foxit PDF app data.

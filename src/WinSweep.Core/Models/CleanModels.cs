@@ -37,6 +37,7 @@ public static class Categories
     public const string OldDrivers = "Old Drivers";
     public const string OldInstallers = "Old Software Installers";
     public const string AppLogs = "Application Logs & Temp";
+    public const string BrowserCleaning = "Browser Cleaning";
     public const string DeveloperCaches = "Developer Caches";
     public const string Leftovers = "Uninstalled App Leftovers";
     public const string Registry = "Registry Junk";
@@ -52,6 +53,7 @@ public static class Categories
         new CategoryInfo { Name = OldDrivers, ShortName = "Old drivers", Description = "Older copies of third-party driver packages. The newest copy is kept.", AccentHex = "#FB923C" },
         new CategoryInfo { Name = OldInstallers, ShortName = "Old installers", Description = "Installers in your folders for versions older than the app already installed.", AccentHex = "#FACC15" },
         new CategoryInfo { Name = AppLogs, ShortName = "App logs & temp", Description = "Logs, caches, update leftovers and crash reports from other apps.", AccentHex = "#34D399" },
+        new CategoryInfo { Name = BrowserCleaning, ShortName = "Browser caches", Description = "Caches, shader caches, service-worker scripts and crash reports from web browsers. History, cookies and passwords are not touched.", AccentHex = "#22D3EE" },
         new CategoryInfo { Name = DeveloperCaches, ShortName = "Developer caches", Description = "Package manager download caches that can be fetched again. Off by default.", AccentHex = "#94A3B8" },
         new CategoryInfo { Name = Leftovers, ShortName = "App leftovers", Description = "Files and registry keys left behind by apps that are no longer installed. Check each item before removal. Off by default.", AccentHex = "#F59E0B" },
         new CategoryInfo { Name = Registry, ShortName = "Registry junk", Description = "Stale program names, missing App Paths, orphaned uninstall entries and privacy traces.", AccentHex = "#F87171" },

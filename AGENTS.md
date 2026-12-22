@@ -73,7 +73,9 @@ The script always does all of this in order:
 3. Runs the self-test runner. A failed test stops the build.
 4. Publishes the app with these fixed flags:
    `-c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false -p:DebugType=none`
-5. Writes every release output to `dist`:
+5. Checks the six published rule files and compacts them with `--compact-rules` before they
+   go to `dist`.
+6. Writes every release output to `dist`:
 
 | Output | What it is |
 | --- | --- |
@@ -88,8 +90,12 @@ Rules for builds:
   `ISCC.exe` in the standard Program Files or `%LOCALAPPDATA%\Programs\Inno Setup 6` paths, or
   takes `-InnoSetupPath`.
 - Always produce both the portable ZIP and the installer. Do not ship one without the other.
-- Keep `EnableCompressionInSingleFile=false`. Compression raises private memory after a scan
-  because the bundle is loaded into private memory. The exe is about 114 MB on purpose.
+- Keep `EnableCompressionInSingleFile=false`. The uncompressed single-file exe is about 109 MB,
+  but the portable ZIP and Inno Setup already compress it well. This gives a smaller installer
+  (about 35 MB instead of about 45 MB) and avoids the higher memory use of a compressed bundle.
+  Keep the memory trim on startup, after scan/cleanup and after page loads.
+- The release build compacts the published rule files (`RuleCompactor`): comments, blank lines,
+  duplicate rows and repeated targets are removed before the files go to `dist`.
 - The portable version keeps its settings, rules, backups and logs in
   `%LOCALAPPDATA%\WinSweep`, the same as the installed version.
 - Uninstalling the app keeps `%LOCALAPPDATA%\WinSweep` (user rules, backups and logs). Do not add
@@ -134,11 +140,13 @@ src\WinSweep.Core\
   Models\CleanModels.cs         scan report, items, categories, risk levels
   Models\RuleModels.cs          rule models and bundled rule file names
   Rules\GlobExpander.cs         wildcard and %ENV% target expansion
-  Rules\RuleLoader.cs           TSV rule loading
+  Rules\RuleLoader.cs           TSV rule loading, in-memory dedupe and duplicate-id checks
+  Rules\RuleCompactor.cs        automatic rule database compaction
+  Rules\LeftoverKnowledge.cs    leftover protect/candidate lookup
   Scanning\ScanEngine.cs        scan orchestration and report build
   Scanning\PathScanner.cs       directory/file rules, claimed-folder handling
   Scanning\AiDiscoveryScanner.cs AI cache/history discovery
-  Scanning\LeftoverScanner.cs   uninstalled-app folder/key leftovers
+  Scanning\LeftoverScanner.cs   knowledge-base driven uninstalled-app folder leftovers
   Scanning\DriverScanner.cs     older duplicate driver packages
   Scanning\InstallerScanner.cs  older installers when a newer version exists
   Scanning\RegistryScanner.cs   stale/orphan registry entries
@@ -164,7 +172,9 @@ src\WinSweep.App\
   Assets\app.ico, app-256.png   app icon
 
 rules\cleanup-rules.tsv        file/folder/AI/driver/installer/DISM/leftover cleanup rules
+rules\browser-rules.tsv        browser cleaning database (Chromium and Gecko browsers)
 rules\registry-rules.tsv       registry cleanup rules
+rules\leftover-rules.tsv       uninstalled-app leftover knowledge base (protect and candidate names)
 rules\installer-aliases.tsv    installer file alias to installed app name
 rules\ai-keywords.txt          AI app folder name keywords
 
@@ -192,8 +202,24 @@ LICENSE                       exclusive copyright license for YS
 - `cleanup-rules.tsv` columns: `Id`, `Category`, `Name`, `Type`, `Target`, `Risk`, `DefaultOn`,
   `MinAgeHours`, `DeleteRoot`, `MaxDepth`, `Description`. Rule order matters: earlier rules claim
   folders and later rules skip claimed folders.
+- `browser-rules.tsv` adds a `Browser` column to the cleanup-rule columns. Every row is
+  `Safe`, `DefaultOn=true` and `Browser Cleaning`; it may only target caches, shader caches,
+  service-worker script caches, crash reports and old updater files. Never put cookies, history,
+  passwords, bookmarks or site data in this file.
 - `registry-rules.tsv` columns: `Id`, `Category`, `Name`, `Type`, `Path`, `Risk`, `DefaultOn`,
-  `ProtectedValues`, `Description`. Only `HKCU` and `HKLM` (64-bit view) are supported.
+  `ProtectedValues`, `Description`. Only `HKCU` and `HKLM` (64-bit view) are supported. Types:
+  `Key`, `Values`, `StaleAppPaths`, `OrphanUninstall`, `StaleMuiCache`, `OrphanSoftware`,
+  `StalePathValues`, `StaleExeKeys`, `StaleRun`. Stale-path scanners only report paths on a ready
+  fixed local disk, never paths on removable, network or unmounted drives.
+- `leftover-rules.tsv` columns: `Id`, `Name`, `Scope` (`Any`, `Folder`, `Registry`), `Action`
+  (`Protect` or `Candidate`), `Owner`, `Description`. Unknown names are never reported. A
+  candidate is reported only when its name is not protected, the app in `Owner` is not installed,
+  and the folder overlaps no `Sign-in, License & Keys` rule. Keep the protect list broad and add
+  new known apps as candidates instead of loosening the scanner. Keep folders that hold user data
+  or credentials (mail, chat, notes, browser profiles, password managers, stream keys, VPN and FTP
+  keys, game user data) as `Protect`, not `Candidate`.
+- The loader compacts rules in memory on every load (duplicate rows ids and repeated targets are
+  dropped). The release build also compacts the bundled files on disk.
 - A new rule must keep existing ids stable, use a unique id, and keep `DefaultOn=false` for
   `Review`, `Caution`, history, sign-in/license, leftover and elevated items.
 - When rules change, update `README.md` and check that `dist\rules` is refreshed by the build.
@@ -211,7 +237,8 @@ LICENSE                       exclusive copyright license for YS
 - Bulk buttons are `Recommended`, `All`, `None`, `Flagged`. `Recommended` must never select
   `Sign-in, License & Keys` items.
 - Memory: do not keep large scan objects alive after cleanup; keep the background memory trim on
-  startup, after scan/cleanup and after a page loads. Do not enable single-file compression.
+  startup, after scan/cleanup and after a page loads. Keep single-file compression disabled so
+  assemblies are memory-mapped from the bundle and app memory stays low.
 - Keep scanning and file cleanup parallel on SSD/unknown disks and single-worker on HDDs.
 
 ## 8. Documentation and repository rules
@@ -224,7 +251,7 @@ LICENSE                       exclusive copyright license for YS
   keeps `bin`, `obj`, `build`, `dist` and `signing` (the local `.pfx`) out of Git.
 - Do not delete or change existing user backups, rules or app data outside a controlled test.
 
-## 9. Known limits (v1.2.3)
+## 9. Known limits (v1.3.0)
 
 - Tested in standard mode with synthetic fixtures and UIA checks. Admin mode is not covered by
   automated UI tests; test it by hand when admin-mode code changes.
@@ -233,7 +260,7 @@ LICENSE                       exclusive copyright license for YS
 - The installer is per-user (`PrivilegesRequired=lowest`) and installs under
   `%LOCALAPPDATA%\Programs\WinSweep`; it does not install a service or machine-wide registry keys.
 - Portable and installed builds both use `%LOCALAPPDATA%\WinSweep` for rules, backups and logs.
-- Version `1.2.3` lives in `WinSweep.App.csproj` (`Version`), `FileVersion` and
+- Version `1.3.0` lives in `WinSweep.App.csproj` (`Version`), `FileVersion` and
   `AppPaths.VersionLabel`; the release script rejects a mismatch.
 - Website deploys run on pushes to `main` that change `website/**` and on manual dispatch
   (`.github/workflows/deploy-website.yml`). The workflow runs `vercel pull --environment=production`

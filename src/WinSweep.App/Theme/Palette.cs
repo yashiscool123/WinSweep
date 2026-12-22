@@ -53,6 +53,7 @@ public static class Palette
         "Old Software Installers" => Hex("#FACC15"),
         "Uninstalled App Leftovers" => Hex("#F59E0B"),
         "Application Logs & Temp" => Hex("#34D399"),
+        "Browser Cleaning" => Hex("#22D3EE"),
         "Developer Caches" => Hex("#94A3B8"),
         "Registry Junk" => Hex("#F87171"),
         "Sign-in, License & Keys" => Hex("#FB7185"),

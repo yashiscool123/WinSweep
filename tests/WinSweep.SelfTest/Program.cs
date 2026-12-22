@@ -16,11 +16,13 @@ internal static class Program
     private static int Main(string[] args)
     {
         if (args.Contains("--scan")) return ScanProbe();
+        if (args.Length >= 2 && args[0] == "--compact-rules") return CompactRulesProbe(args[1]);
 
         Console.WriteLine("WinSweep core self-test");
         Console.WriteLine("-----------------------");
 
         Run("Rules load", TestRules);
+        Run("Rule compaction", TestCompaction);
         Run("Disk worker limits", TestDiskWorkers);
         Run("Drive selection and coverage", TestDriveSelection);
         Run("Byte formatting", TestByteFormat);
@@ -39,6 +41,13 @@ internal static class Program
         Console.WriteLine();
         Console.WriteLine($"Passed: {_passed}  Failed: {_failed}");
         return _failed == 0 ? 0 : 1;
+    }
+
+    private static int CompactRulesProbe(string directory)
+    {
+        var stats = RuleCompactor.CompactDirectory(directory);
+        Console.WriteLine($"Compacted {stats.Files} rule files: {stats.RowsBefore} -> {stats.RowsAfter} rows, {stats.BytesBefore} -> {stats.BytesAfter} bytes.");
+        return stats.Files > 0 ? 0 : 1;
     }
 
     private sealed class InlineProgress<T> : IProgress<T>
@@ -111,9 +120,22 @@ internal static class Program
         var rules = RuleLoader.Load(RulesDir);
         Check(rules.Warnings.Count == 0, "bundled rules load without warnings: " + string.Join(" | ", rules.Warnings.Take(3)));
         Check(rules.PathRules.Count >= 40, $"path rule count is {rules.PathRules.Count}");
-        Check(rules.RegistryRules.Count >= 12, $"registry rule count is {rules.RegistryRules.Count}");
+        Check(rules.BrowserRules.Count >= 20, $"browser rule count is {rules.BrowserRules.Count}");
+        Check(rules.RegistryRules.Count >= 40, $"registry rule count is {rules.RegistryRules.Count}");
+        Check(rules.LeftoverRules.Count >= 300, $"leftover rule count is {rules.LeftoverRules.Count}");
         Check(rules.Aliases.Count >= 25, $"alias count is {rules.Aliases.Count}");
         Check(rules.AiKeywords.Count >= 35, $"AI keyword count is {rules.AiKeywords.Count}");
+        var allPathRules = rules.PathRules.Concat(rules.BrowserRules).ToList();
+        Check(rules.BrowserRules.All(r => r.Category == Categories.BrowserCleaning && r.DefaultSelected && r.Risk == RiskLevel.Safe), "every browser database rule is a safe default cache rule");
+        Check(rules.BrowserRules.All(r => !r.Target.Contains("Login Data", StringComparison.OrdinalIgnoreCase) && !r.Target.Contains("Cookies", StringComparison.OrdinalIgnoreCase) && !r.Target.Contains("History", StringComparison.OrdinalIgnoreCase) && !r.Target.Contains("Local Storage", StringComparison.OrdinalIgnoreCase)), "browser database never targets passwords, cookies, history or site data");
+        Check(rules.BrowserRules.All(r => !r.Target.Contains("CacheStorage", StringComparison.OrdinalIgnoreCase)), "browser database never targets CacheStorage (offline site data)");
+        Check(rules.BrowserRules.All(r => !r.Target.Contains(@"\\", StringComparison.Ordinal)), "browser database targets use single backslashes");
+        Check(new[] { "chrome-caches", "chrome-beta-caches", "edge-caches", "brave-caches", "vivaldi-caches", "opera-caches", "firefox-caches", "chromium-caches", "yandex-caches", "arc-caches", "waterfox-caches", "librewolf-caches", "floorp-caches", "zen-caches", "palemoon-caches", "seamonkey-caches" }.All(id => rules.BrowserRules.Any(r => r.Id == id && r.Browser.Length > 0)), "browser database covers major Chromium and Gecko browsers");
+        Check(rules.LeftoverRules.Any(r => r.Name.Equals("Microsoft", StringComparison.OrdinalIgnoreCase) && r.Action == LeftoverAction.Protect), "leftover database protects Microsoft");
+        Check(new[] { "WinSparkle", "Caphyon", "Jedi", "JetBrains", "Adobe", "Google" }.All(n => rules.LeftoverRules.Any(r => r.Name.Equals(n, StringComparison.OrdinalIgnoreCase) && r.Action == LeftoverAction.Protect)), "leftover database protects shared vendor and updater folders");
+        Check(new[] { "7-Zip", "Tixati", "WinDirStat", "Spotify", "HandBrake", "WinRAR" }.All(n => rules.LeftoverRules.Any(r => r.Name.Equals(n, StringComparison.OrdinalIgnoreCase) && r.Action == LeftoverAction.Candidate && r.Owner.Length > 0)), "leftover database has known app candidates with owners");
+        Check(new[] { "Thunderbird", "Waterfox", "Signal", "WhatsApp", "Discord", "Notion", "obs-studio", "LastPass", "Bitwarden", "1Password", "KeePass", "Steam" }.All(n => rules.LeftoverRules.Any(r => r.Name.Equals(n, StringComparison.OrdinalIgnoreCase) && r.Action == LeftoverAction.Protect) && !rules.LeftoverRules.Any(r => r.Name.Equals(n, StringComparison.OrdinalIgnoreCase) && r.Action == LeftoverAction.Candidate)), "user-data folders are protected, not leftover candidates");
+        Check(!rules.LeftoverRules.Any(r => r.Action == LeftoverAction.Candidate && LeftoverKnowledge.IsProtected(rules.LeftoverRules, r.Name, r.Scope == LeftoverScope.Registry ? LeftoverScope.Registry : LeftoverScope.Folder)), "no leftover candidate is also protected");
 
         var userTemp = rules.PathRules.FirstOrDefault(r => r.Id == "user-temp");
         Check(userTemp != null && userTemp.DefaultSelected && userTemp.MinAgeHours == 24, "user-temp is safe and 24h gated");
@@ -126,6 +148,10 @@ internal static class Program
         Check(rules.RegistryRules.All(r => r.Type != RegistryRuleType.Key || r.Id.Contains("uninstall") || r.DefaultOn == false), "no registry key rule is on by default except safe value rules");
         var mui = rules.RegistryRules.FirstOrDefault(r => r.Id == "muicache-stale");
         Check(mui != null && mui.DefaultSelected, "stale MuiCache rule is the only default registry clean");
+        Check(rules.RegistryRules.Count(r => r.DefaultSelected) == 1, "only one registry rule is selected by default");
+        Check(new[] { "stale-featureusage-appswitched", "stale-featureusage-appbadge", "stale-compat-assistant-store", "stale-notify-icon-settings", "stale-gameconfig-children", "stale-run-hkcu", "stale-runonce-hkcu", "stale-run-hklm", "stale-runonce-hklm", "stale-run-hklm32", "stale-runonce-hklm32", "ie-typed-urls", "ie-typed-urls-time", "stream-mru", "paint-recent", "wordpad-recent", "office-word-mru", "office-excel-mru", "office-powerpoint-mru", "muicache-shell" }.All(id => rules.RegistryRules.Any(r => r.Id == id && !r.DefaultSelected && r.Risk == RiskLevel.Review)), "expanded safe registry rules are opt-in with backup");
+        Check(rules.RegistryRules.Any(r => r.Id == "stale-run-hkcu" && r.Type == RegistryRuleType.StaleRun), "stale startup rule uses the StaleRun scanner");
+        Check(rules.RegistryRules.Any(r => r.Id == "stale-featureusage-appswitched" && r.Type == RegistryRuleType.StalePathValues), "stale path value rule uses the StalePathValues scanner");
 
         var sensitive = rules.PathRules.Where(r => Categories.IsSensitive(r.Category)).ToList();
         Check(sensitive.Count >= 15, $"sign-in, license and key rules exist ({sensitive.Count})");
@@ -135,9 +161,9 @@ internal static class Program
         var forcedRegistry = new RegistryRule { Id = "forced", Category = Categories.Sensitive, Risk = RiskLevel.Safe, DefaultOn = true };
         Check(!forcedRegistry.DefaultSelected, "sensitive registry category is never default-selected");
         Check(rules.PathRules.All(r => !r.DefaultSelected || !Categories.IsSensitive(r.Category)), "no sensitive rule is selected by default");
-        var defaultTargets = rules.PathRules.Where(r => r.DefaultSelected).SelectMany(r => r.Target.Split(';', StringSplitOptions.RemoveEmptyEntries)).ToList();
+        var defaultTargets = allPathRules.Where(r => r.DefaultSelected).SelectMany(r => r.Target.Split(';', StringSplitOptions.RemoveEmptyEntries)).ToList();
         Check(!defaultTargets.Any(t => t.Contains("Login Data", StringComparison.OrdinalIgnoreCase) || t.Contains("\\Network\\Cookies", StringComparison.OrdinalIgnoreCase) || t.EndsWith("\\Cookies", StringComparison.OrdinalIgnoreCase) || t.Contains("\\Microsoft\\Credentials", StringComparison.OrdinalIgnoreCase) || t.Contains("\\Microsoft\\Protect", StringComparison.OrdinalIgnoreCase) || t.EndsWith("auth.json", StringComparison.OrdinalIgnoreCase) || t.Contains("\\JetBrains", StringComparison.OrdinalIgnoreCase) || t.Contains("tokens.dat", StringComparison.OrdinalIgnoreCase)), "default-selected rules do not target login, credential or license files");
-        Check(new[] { "chrome-caches", "edge-caches", "brave-caches", "vivaldi-caches", "opera-caches", "firefox-caches", "webview2-caches", "webview2-app-caches", "electron-partition-caches", "copilot-cache", "office-caches", "spotify-store-cache", "steam-html-cache", "zoom-emoji-cache", "jdownloader-temp", "notepadpp-log", "anydesk-cache", "ai-cli-cache" }.All(id => rules.PathRules.Any(r => r.Id == id && r.DefaultSelected)), "new browser and app cache rules are on by default");
+        Check(new[] { "chrome-caches", "chrome-beta-caches", "edge-caches", "brave-caches", "vivaldi-caches", "opera-caches", "firefox-caches", "chromium-caches", "yandex-caches", "arc-caches", "waterfox-caches", "librewolf-caches", "floorp-caches", "zen-caches", "palemoon-caches", "seamonkey-caches", "webview2-caches", "webview2-app-caches", "electron-partition-caches", "copilot-cache", "office-caches", "spotify-store-cache", "steam-html-cache", "zoom-emoji-cache", "jdownloader-temp", "notepadpp-log", "anydesk-cache", "ai-cli-cache" }.All(id => allPathRules.Any(r => r.Id == id && r.DefaultSelected)), "browser, webview, partition and app cache rules are on by default");
         Check(new[] { "app-updater-pending", "app-updater-installers", "app-log-files", "jdownloader-temp" }.All(id => rules.PathRules.Any(r => r.Id == id && r.DefaultSelected && r.MinAgeHours == 24)), "updater, installer and log rules have a 24h age gate");
         Check(new[] { "copilot-history", "opencode-cli-history-data", "opencode-cli-history-db", "puppeteer-browsers", "node-gyp-cache", "bun-cache", "android-build-cache" }.All(id => rules.PathRules.Any(r => r.Id == id && !r.DefaultSelected && (r.Risk == RiskLevel.Caution || r.Risk == RiskLevel.Review))), "chat history and developer cache rules are off by default");
         Check(rules.PathRules.Any(r => r.Id == "codex-cli-cache" && r.Target.Contains("\\.codex\\.tmp", StringComparison.OrdinalIgnoreCase)), "Codex temp cache is covered");
@@ -167,6 +193,41 @@ internal static class Program
         Check(leftoverRegRules.Count >= 3 && leftoverRegRules.All(r => r.Type == RegistryRuleType.OrphanSoftware && r.Risk == RiskLevel.Caution && !r.DefaultSelected && !r.DefaultOn), "leftover registry key rules are Caution and opt-in");
         var forcedLeftover = new PathRule { Id = "forced-leftover", Category = Categories.Leftovers, Type = PathRuleType.Leftovers, Risk = RiskLevel.Safe, DefaultOn = true, Target = "%TEMP%" };
         Check(forcedLeftover.DefaultSelected, "leftover rule guard is enforced by the scanner, not by hiding a Safe rule");
+    }
+
+    private static void TestCompaction()
+    {
+        var root = NewTempDir("compact");
+        try
+        {
+            foreach (var name in RuleFiles.All)
+                File.Copy(Path.Combine(RulesDir, name), Path.Combine(root, name));
+
+            // Add noise: comments, blank lines, a duplicate row and a repeated target.
+            var cleanupPath = Path.Combine(root, RuleFiles.PathRules);
+            var original = File.ReadAllText(cleanupPath);
+            var firstRow = original.Split('\n').First(l => l.StartsWith("user-temp\t", StringComparison.Ordinal));
+            var cols = firstRow.Split('\t');
+            cols[4] = cols[4] + ";" + cols[4] + ";" + cols[4].ToUpperInvariant();
+            File.WriteAllText(cleanupPath, original + "\n# extra comment\n\n" + string.Join('\t', cols) + "\n" + firstRow + "\n");
+
+            long before = RuleFiles.All.Sum(n => new FileInfo(Path.Combine(root, n)).Length);
+            var stats = RuleCompactor.CompactDirectory(root);
+            long after = RuleFiles.All.Sum(n => new FileInfo(Path.Combine(root, n)).Length);
+            Check(stats.Files == RuleFiles.All.Length && stats.RowsAfter <= stats.RowsBefore, "compaction reports all rule files and removes duplicate rows");
+            Check(after <= before && stats.BytesAfter == after, $"compaction does not grow the database ({before} -> {after} bytes)");
+            Check(!File.ReadAllText(cleanupPath).Contains('\r') && !File.ReadAllText(cleanupPath).Contains('#'), "compacted file uses compact LF text without comments");
+
+            var loaded = RuleLoader.Load(root);
+            Check(loaded.Warnings.Count == 0, "compacted rules load without warnings: " + string.Join(" | ", loaded.Warnings.Take(2)));
+            Check(loaded.PathRules.All(r => r.Target.Split(';', StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.OrdinalIgnoreCase).Count() == r.Target.Split(';', StringSplitOptions.RemoveEmptyEntries).Length), "no rule has a repeated target after compaction");
+            var raw = File.ReadAllText(cleanupPath);
+            Check(raw.Split('\n').Count(l => l.StartsWith("user-temp\t", StringComparison.Ordinal)) == 1, "duplicate rule rows are compacted to one");
+
+            var tiny = RuleCompactor.CompactTsv("Id\tTarget\n# c\na\tX;Y;x\na\tX;Y\n", dedupeTargets: true, out var rows);
+            Check(rows == 1 && tiny == "Id\tTarget\na\tX;Y\n", "target list and duplicate rows collapse: " + tiny.Replace("\n", "|"));
+        }
+        finally { SafeDelete(root); }
     }
 
     private static void TestDiskWorkers()
@@ -214,6 +275,8 @@ internal static class Program
                 "Id\tCategory\tName\tType\tTarget\tRisk\tDefaultOn\tMinAgeHours\tDeleteRoot\tMaxDepth\tDescription\n" +
                 $"test-drive-rule\t{Categories.WindowsTemp}\tDrive test\tDirectory\t{fixture}\tSafe\ttrue\t0\tfalse\t0\tTest rule.\n");
             File.WriteAllText(Path.Combine(rulesDir, RuleFiles.RegistryRules), "Id\tCategory\tName\tType\tPath\tRisk\tDefaultOn\tProtectedValues\tDescription\n");
+            File.WriteAllText(Path.Combine(rulesDir, RuleFiles.BrowserRules), "Id\tBrowser\tCategory\tName\tType\tTarget\tRisk\tDefaultOn\tMinAgeHours\tDeleteRoot\tMaxDepth\tDescription\n");
+            File.WriteAllText(Path.Combine(rulesDir, RuleFiles.LeftoverRules), "Id\tName\tScope\tAction\tOwner\tDescription\n");
             File.WriteAllText(Path.Combine(rulesDir, RuleFiles.Aliases), "FileAlias\tInstalledName\n");
             File.WriteAllText(Path.Combine(rulesDir, RuleFiles.AiKeywords), "# none\n");
 
@@ -303,20 +366,30 @@ internal static class Program
             var keep = Path.Combine(root, "KeepMe");
             var system = Path.Combine(root, "Microsoft");
             var sensitiveApp = Path.Combine(root, "GoneSensitive");
+            var unknown = Path.Combine(root, "RandomUnknownFolder");
+            var protectedFolder = Path.Combine(root, "WinSparkle");
+            var ownedApp = Path.Combine(root, "Jedi");
             Directory.CreateDirectory(gone);
             Directory.CreateDirectory(keep);
             Directory.CreateDirectory(system);
+            Directory.CreateDirectory(unknown);
+            Directory.CreateDirectory(protectedFolder);
+            Directory.CreateDirectory(ownedApp);
             Directory.CreateDirectory(Path.Combine(sensitiveApp, "Profile"));
             File.WriteAllBytes(Path.Combine(gone, "data.bin"), new byte[123]);
             File.WriteAllBytes(Path.Combine(keep, "data.bin"), new byte[50]);
             File.WriteAllBytes(Path.Combine(system, "data.bin"), new byte[50]);
+            File.WriteAllBytes(Path.Combine(unknown, "data.bin"), new byte[10]);
+            File.WriteAllBytes(Path.Combine(protectedFolder, "data.bin"), new byte[10]);
+            File.WriteAllBytes(Path.Combine(ownedApp, "data.bin"), new byte[10]);
             var sensitiveFile = Path.Combine(sensitiveApp, "Profile", "Login Data.db");
             File.WriteAllBytes(sensitiveFile, new byte[60]);
 
             var index = InstalledSoftwareIndex.FromApps(
                 ("KeepMe App", "KeepMe Corp", (string?)null),
                 ("Node.js", "OpenJS Foundation", (string?)null),
-                ("OpenCode", "Anomaly", (string?)null));
+                ("OpenCode", "Anomaly", (string?)null),
+                ("Installed Jedi", "Some Publisher", (string?)null));
             Check(index.IsLikelyInstalled("KeepMe"), "installed app name matches its folder");
             Check(index.IsLikelyInstalled("nodejs"), "installed app compact name matches folder without punctuation");
             Check(index.IsLikelyInstalled("@opencodedesktop-updater"), "installed app name matches compound folder name");
@@ -337,9 +410,18 @@ internal static class Program
                 Id = "test-sensitive", Category = Categories.Sensitive, Name = "Test sign-in data", Type = PathRuleType.Files,
                 Target = sensitiveFile, Risk = RiskLevel.Caution, DefaultOn = false
             };
+            var knowledge = new List<LeftoverRule>
+            {
+                new() { Id = "p-ms", Name = "Microsoft", Scope = LeftoverScope.Any, Action = LeftoverAction.Protect },
+                new() { Id = "p-ws", Name = "WinSparkle", Scope = LeftoverScope.Any, Action = LeftoverAction.Protect },
+                new() { Id = "c-gone", Name = "GoneApp", Scope = LeftoverScope.Any, Action = LeftoverAction.Candidate, Owner = "GoneApp" },
+                new() { Id = "c-keep", Name = "KeepMe", Scope = LeftoverScope.Any, Action = LeftoverAction.Candidate, Owner = "KeepMe App" },
+                new() { Id = "c-sens", Name = "GoneSensitive", Scope = LeftoverScope.Any, Action = LeftoverAction.Candidate, Owner = "GoneSensitive" },
+                new() { Id = "c-jedi", Name = "Jedi", Scope = LeftoverScope.Any, Action = LeftoverAction.Candidate, Owner = "Installed Jedi" }
+            };
             var ctx = new ScanContext
             {
-                Rules = new RuleSet { PathRules = new List<PathRule> { rule, sensitiveRule } },
+                Rules = new RuleSet { PathRules = new List<PathRule> { rule, sensitiveRule }, LeftoverRules = knowledge },
                 SelectedDrives = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { drive },
                 CancellationToken = CancellationToken.None
             };
@@ -355,6 +437,9 @@ internal static class Program
             Check(!items.Any(i => i.Name.StartsWith("KeepMe", StringComparison.OrdinalIgnoreCase)), "installed app folder is not flagged");
             Check(!items.Any(i => i.Name.StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase)), "system folder is not flagged");
             Check(!items.Any(i => i.Name.StartsWith("GoneSensitive", StringComparison.OrdinalIgnoreCase)), "folder that contains sign-in data is not flagged");
+            Check(!items.Any(i => i.Name.StartsWith("RandomUnknownFolder", StringComparison.OrdinalIgnoreCase)), "unknown folder is not flagged without a knowledge-base rule");
+            Check(!items.Any(i => i.Name.StartsWith("WinSparkle", StringComparison.OrdinalIgnoreCase)), "protected updater folder is not flagged");
+            Check(!items.Any(i => i.Name.StartsWith("Jedi", StringComparison.OrdinalIgnoreCase)), "folder owned by an installed app is not flagged");
 
             var forcedRule = new PathRule
             {
@@ -371,7 +456,7 @@ internal static class Program
 
             var res = new CleanEngine(Path.Combine(root, "backups")).Clean(new[] { item }, null, CancellationToken.None, isAdmin: false);
             Check(res.ItemsCleaned == 1 && !Directory.Exists(gone), "optional leftover cleanup removes the leftover folder");
-            Check(Directory.Exists(keep) && Directory.Exists(system) && File.Exists(sensitiveFile), "other folders stay in place");
+            Check(Directory.Exists(keep) && Directory.Exists(system) && Directory.Exists(unknown) && Directory.Exists(protectedFolder) && Directory.Exists(ownedApp) && File.Exists(sensitiveFile), "other folders stay in place");
         }
         finally
         {
@@ -591,6 +676,16 @@ internal static class Program
                     k.SetValue("SystemComponent", 1, RegistryValueKind.DWord);
                     k.SetValue("UninstallString", "\"C:\\WinSweep_NoSuchFolder\\unins000.exe\"");
                 }
+                using (var k = baseKey.CreateSubKey(uninstall + "\\{12345678-1234-1234-1234-123456789012}"))
+                {
+                    k.SetValue("DisplayName", "Paint.NET");
+                    k.SetValue("Publisher", "dotPDN LLC");
+                    k.SetValue("WindowsInstaller", 1, RegistryValueKind.DWord);
+                    k.SetValue("UninstallString", "MsiExec.exe /X{12345678-1234-1234-1234-123456789012}");
+                }
+                var installedIndex = InstalledSoftwareIndex.Load(null, new[] { "HKCU\\" + uninstall });
+                Check(installedIndex.IsLikelyInstalled("paint.net"), "app installed by an MSI package is seen as installed");
+                Check(installedIndex.IsLikelyInstalled("MSI App"), "MSI entry display names are indexed");
                 var orphans = RegistryScanner.Scan(new RegistryRule { Id = "o", Category = Categories.Registry, Name = "Orphan uninstall", Type = RegistryRuleType.OrphanUninstall, Path = "HKCU\\" + uninstall, Risk = RiskLevel.Review, DefaultOn = false }, NewRegistryContext());
                 Check(orphans.Count == 1 && orphans[0].Name.StartsWith("Gone App"), $"one orphan uninstall entry found, got {orphans.Count}: {string.Join(", ", orphans.Select(i => i.Name))}");
 
@@ -626,15 +721,62 @@ internal static class Program
                 var legacyItems = RegistryScanner.Scan(new RegistryRule { Id = "lm", Category = Categories.Registry, Name = "Legacy MuiCache", Type = RegistryRuleType.StaleMuiCache, Path = "HKCU\\" + legacyMui, Risk = RiskLevel.Review, DefaultOn = false }, new ScanContext { Rules = new RuleSet(), SelectedDrives = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { PathUtil.Normalize(AppPaths.SystemDriveRoot) }, CancellationToken = CancellationToken.None });
                 Check(legacyItems.Count == 1 && legacyItems[0].ValueNames!.Count == 1 && legacyItems[0].ValueNames![0].Contains("legacy_ghost.exe"), "legacy MuiCache stale value found");
 
-                // Orphan software keys for uninstalled apps.
+                // Orphan software keys for uninstalled apps (knowledge-base driven).
                 var orphanRoot = subRoot + "\\OrphanScan";
                 using (var k = baseKey.CreateSubKey(orphanRoot + "\\KeepMe")) k.SetValue("x", "1");
                 using (var k = baseKey.CreateSubKey(orphanRoot + "\\GoneApp")) k.SetValue("x", "1");
                 using (var k = baseKey.CreateSubKey(orphanRoot + "\\Microsoft")) k.SetValue("x", "1");
+                using (var k = baseKey.CreateSubKey(orphanRoot + "\\MysteryKey")) k.SetValue("x", "1");
                 var software = InstalledSoftwareIndex.FromApps(("KeepMe App", "KeepMe Corp", (string?)null));
-                var orphanItems = RegistryScanner.Scan(new RegistryRule { Id = "os", Category = Categories.Leftovers, Name = "Orphan software", Type = RegistryRuleType.OrphanSoftware, Path = "HKCU\\" + orphanRoot, Risk = RiskLevel.Caution, DefaultOn = false }, NewRegistryContext(), software);
+                var orphanCtx = new ScanContext
+                {
+                    Rules = new RuleSet
+                    {
+                        LeftoverRules = new List<LeftoverRule>
+                        {
+                            new() { Id = "p-ms", Name = "Microsoft", Scope = LeftoverScope.Any, Action = LeftoverAction.Protect },
+                            new() { Id = "c-gone", Name = "GoneApp", Scope = LeftoverScope.Registry, Action = LeftoverAction.Candidate, Owner = "GoneApp" },
+                            new() { Id = "c-keep", Name = "KeepMe", Scope = LeftoverScope.Registry, Action = LeftoverAction.Candidate, Owner = "KeepMe App" }
+                        }
+                    },
+                    SelectedDrives = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { PathUtil.Normalize(AppPaths.SystemDriveRoot) },
+                    CancellationToken = CancellationToken.None
+                };
+                var orphanItems = RegistryScanner.Scan(new RegistryRule { Id = "os", Category = Categories.Leftovers, Name = "Orphan software", Type = RegistryRuleType.OrphanSoftware, Path = "HKCU\\" + orphanRoot, Risk = RiskLevel.Caution, DefaultOn = false }, orphanCtx, software);
                 Check(orphanItems.Count == 1 && orphanItems[0].Name == "GoneApp (uninstalled app key)", $"one orphan software key found, got {orphanItems.Count}: {string.Join(", ", orphanItems.Select(i => i.Name))}");
                 Check(orphanItems.Count == 1 && !orphanItems[0].Selected && orphanItems[0].Kind == ItemKind.RegistryKey && orphanItems[0].RegistrySubKey.EndsWith("\\GoneApp", StringComparison.OrdinalIgnoreCase), "orphan software item is a Caution registry key item");
+
+                // Stale path values (value name is a program path).
+                var pathValuesKey = subRoot + "\\PathValuesDemo";
+                using (var k = baseKey.CreateSubKey(pathValuesKey))
+                {
+                    k.SetValue(existingExe, "present");
+                    k.SetValue(@"C:\WinSweep_NoSuchFolder\ghostpath.exe", "ghost");
+                    k.SetValue("NotAPath", "other");
+                }
+                var pathValueItems = RegistryScanner.Scan(new RegistryRule { Id = "spv", Category = Categories.Registry, Name = "Stale paths", Type = RegistryRuleType.StalePathValues, Path = "HKCU\\" + pathValuesKey, Risk = RiskLevel.Review, DefaultOn = false }, NewRegistryContext());
+                Check(pathValueItems.Count == 1 && pathValueItems[0].ValueNames!.Count == 1 && pathValueItems[0].ValueNames![0].Contains("ghostpath.exe"), "only the stale path value is found");
+
+                // Stale executable child keys.
+                var exeKeysRoot = subRoot + "\\ExeKeysDemo";
+                using (var k = baseKey.CreateSubKey(exeKeysRoot + "\\GoneChild")) k.SetValue("ExecutablePath", @"C:\WinSweep_NoSuchFolder\child.exe");
+                using (var k = baseKey.CreateSubKey(exeKeysRoot + "\\LiveChild")) k.SetValue("ExecutablePath", existingExe);
+                var exeKeyItems = RegistryScanner.Scan(new RegistryRule { Id = "sek", Category = Categories.Registry, Name = "Stale program keys", Type = RegistryRuleType.StaleExeKeys, Path = "HKCU\\" + exeKeysRoot, Risk = RiskLevel.Review, DefaultOn = false }, NewRegistryContext());
+                Check(exeKeyItems.Count == 1 && exeKeyItems[0].Name.StartsWith("GoneChild"), $"one stale executable key found, got {exeKeyItems.Count}");
+
+                // Stale startup (Run) values.
+                var runKey = subRoot + "\\RunDemo";
+                using (var k = baseKey.CreateSubKey(runKey))
+                {
+                    k.SetValue("GoneRun", "\"C:\\WinSweep_NoSuchFolder\\gone.exe\" --minimized");
+                    k.SetValue("LiveRun", $"\"{existingExe}\"");
+                    k.SetValue("RelativeRun", "rundll32.exe app.dll");
+                    k.SetValue("UncRun", "\"\\\\server\\share\\app.exe\"");
+                }
+                var runItems = RegistryScanner.Scan(new RegistryRule { Id = "sr", Category = Categories.Registry, Name = "Stale startup", Type = RegistryRuleType.StaleRun, Path = "HKCU\\" + runKey, Risk = RiskLevel.Review, DefaultOn = false }, NewRegistryContext());
+                Check(runItems.Count == 1 && runItems[0].ValueNames!.Count == 1 && runItems[0].ValueNames![0] == "GoneRun", "only the stale local startup value is found");
+                Check(!RegistryScanner.IsMissingLocalPath(@"Q:\WinSweep_NoSuchFolder\ghost.exe"), "missing path on an unavailable drive is not flagged");
+                Check(!RegistryScanner.IsMissingLocalPath(@"\\server\share\ghost.exe"), "UNC path is not treated as missing");
             }
         }
         finally

@@ -1,5 +1,6 @@
 using Microsoft.Win32;
 using WinSweep.Core.Models;
+using WinSweep.Core.Rules;
 using WinSweep.Core.Utilities;
 
 namespace WinSweep.Core.Scanning;
@@ -101,9 +102,7 @@ public static class RegistryScanner
                         if (exePath.Length == 0) continue;
                         try { exePath = Environment.ExpandEnvironmentVariables(exePath); }
                         catch { continue; }
-                        if (exePath.Contains('%')) continue;
-                        if (!Path.IsPathRooted(exePath)) continue;
-                        if (File.Exists(exePath) || Directory.Exists(exePath)) continue;
+                        if (!IsMissingLocalPath(exePath)) continue;
                         stale.Add(valueName);
                     }
                     if (stale.Count == 0) break;
@@ -130,8 +129,7 @@ public static class RegistryScanner
                             if (string.IsNullOrWhiteSpace(exe)) continue;
                             try { exe = Environment.ExpandEnvironmentVariables(exe); }
                             catch { continue; }
-                            if (exe.Contains('%') || !Path.IsPathRooted(exe)) continue;
-                            if (File.Exists(exe) || Directory.Exists(exe)) continue;
+                            if (!IsMissingLocalPath(exe)) continue;
 
                             var entrySubKey = $"{subKey}\\{name}";
                             var item = NewRegistryItem(rule, ctx, $"{name} (missing target)", $"{hiveLabel}\\{entrySubKey}", hiveLabel, entrySubKey, ItemKind.RegistryKey, needsAdmin);
@@ -149,16 +147,96 @@ public static class RegistryScanner
                 {
                     using var root = baseKey.OpenSubKey(subKey, writable: false);
                     if (root == null) break;
+                    var knowledge = ctx.Rules.LeftoverRules;
+                    if (knowledge.Count == 0) break; // Without the safe knowledge base, do not guess.
                     software ??= InstalledSoftwareIndex.Load(ctx);
                     foreach (var name in root.GetSubKeyNames())
                     {
                         ctx.CancellationToken.ThrowIfCancellationRequested();
-                        if (software.IsLikelyInstalled(name)) continue;
+                        var candidate = LeftoverKnowledge.FindReportableCandidate(knowledge, software.IsLikelyInstalled, name, LeftoverScope.Registry);
+                        if (candidate == null) continue; // Unknown, generic, protected or installed key: leave it alone.
                         var entrySubKey = $"{subKey}\\{name}";
                         var item = NewRegistryItem(rule, ctx, $"{name} (uninstalled app key)", $"{hiveLabel}\\{entrySubKey}", hiveLabel, entrySubKey, ItemKind.RegistryKey, needsAdmin);
-                        item.Description = $"{rule.Description} No installed app matches this key name. Review before removing.";
+                        var owner = string.IsNullOrWhiteSpace(candidate.Owner) ? "its app" : candidate.Owner;
+                        item.Description = $"{rule.Description} Key named for {owner}, which is not in Installed apps. Review before removing.";
                         items.Add(item);
                     }
+                    break;
+                }
+                case RegistryRuleType.StalePathValues:
+                {
+                    using var key = baseKey.OpenSubKey(subKey, writable: false);
+                    if (key == null) break;
+                    var stale = new List<string>();
+                    foreach (var valueName in key.GetValueNames())
+                    {
+                        ctx.CancellationToken.ThrowIfCancellationRequested();
+                        var valuePath = ExtractPathFromName(valueName);
+                        if (valuePath == null) continue;
+                        if (IsMissingLocalPath(valuePath)) stale.Add(valueName);
+                    }
+                    if (stale.Count == 0) break;
+                    var item = NewRegistryItem(rule, ctx, rule.Name, fullPath, hiveLabel, subKey, ItemKind.RegistryValues, needsAdmin);
+                    item.ValueNames = stale;
+                    item.EntryCount = stale.Count;
+                    items.Add(item);
+                    break;
+                }
+                case RegistryRuleType.StaleExeKeys:
+                {
+                    using var root = baseKey.OpenSubKey(subKey, writable: false);
+                    if (root == null) break;
+                    foreach (var childName in root.GetSubKeyNames())
+                    {
+                        ctx.CancellationToken.ThrowIfCancellationRequested();
+                        try
+                        {
+                            using var child = root.OpenSubKey(childName, writable: false);
+                            if (child == null) continue;
+                            string? exe = null;
+                            foreach (var valueName in new[] { "ExecutablePath", "MatchedExeFullPath" })
+                            {
+                                exe = child.GetValue(valueName) as string;
+                                if (!string.IsNullOrWhiteSpace(exe)) break;
+                            }
+                            if (string.IsNullOrWhiteSpace(exe)) continue;
+                            var exePath = ExtractExecutablePath(exe);
+                            if (string.IsNullOrWhiteSpace(exePath)) continue;
+                            if (!IsMissingLocalPath(exePath)) continue;
+
+                            var entrySubKey = $"{subKey}\\{childName}";
+                            var item = NewRegistryItem(rule, ctx, $"{childName} (program missing)", $"{hiveLabel}\\{entrySubKey}", hiveLabel, entrySubKey, ItemKind.RegistryKey, needsAdmin);
+                            item.Description = $"{rule.Description} Missing program: {exePath}";
+                            items.Add(item);
+                        }
+                        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+                        {
+                            ctx.SkippedItems++;
+                        }
+                    }
+                    break;
+                }
+                case RegistryRuleType.StaleRun:
+                {
+                    using var key = baseKey.OpenSubKey(subKey, writable: false);
+                    if (key == null) break;
+                    var stale = new List<string>();
+                    foreach (var valueName in key.GetValueNames())
+                    {
+                        ctx.CancellationToken.ThrowIfCancellationRequested();
+                        if (string.IsNullOrWhiteSpace(valueName)) continue;
+                        var command = key.GetValue(valueName) as string;
+                        if (string.IsNullOrWhiteSpace(command)) continue;
+                        var exe = ExtractExecutablePath(command);
+                        if (string.IsNullOrWhiteSpace(exe)) continue;
+                        if (!Path.IsPathRooted(exe)) continue; // Relative commands are left alone.
+                        if (IsMissingLocalPath(exe)) stale.Add(valueName);
+                    }
+                    if (stale.Count == 0) break;
+                    var item = NewRegistryItem(rule, ctx, rule.Name, fullPath, hiveLabel, subKey, ItemKind.RegistryValues, needsAdmin);
+                    item.ValueNames = stale;
+                    item.EntryCount = stale.Count;
+                    items.Add(item);
                     break;
                 }
                 case RegistryRuleType.OrphanUninstall:
@@ -192,8 +270,7 @@ public static class RegistryScanner
                             if (string.IsNullOrWhiteSpace(exe)) continue;
                             try { exe = Environment.ExpandEnvironmentVariables(exe); }
                             catch { continue; }
-                            if (exe.Contains('%') || !Path.IsPathRooted(exe)) continue;
-                            if (File.Exists(exe) || Directory.Exists(exe)) continue;
+                            if (!IsMissingLocalPath(exe)) continue;
 
                             var installLocation = entry.GetValue("InstallLocation") as string;
                             if (!string.IsNullOrWhiteSpace(installLocation))
@@ -271,6 +348,45 @@ public static class RegistryScanner
         string s => s.Equals("1", StringComparison.OrdinalIgnoreCase) || s.Equals("true", StringComparison.OrdinalIgnoreCase),
         _ => false
     };
+
+    /// <summary>
+    /// True only when the path is a rooted path on a ready fixed local disk and the file or folder is gone.
+    /// Paths on removable drives, network shares, unmounted drives or with unresolved variables are never
+    /// treated as missing, because the target may simply be unavailable right now.
+    /// </summary>
+    public static bool IsMissingLocalPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        string expanded;
+        try { expanded = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"')); }
+        catch { return false; }
+        if (expanded.Contains('%')) return false;
+        if (!Path.IsPathRooted(expanded)) return false;
+        if (expanded.StartsWith(@"\\", StringComparison.Ordinal)) return false; // UNC network path.
+        try
+        {
+            var root = Path.GetPathRoot(expanded);
+            if (string.IsNullOrEmpty(root)) return false;
+            var drive = new DriveInfo(root);
+            if (drive.DriveType != DriveType.Fixed || !drive.IsReady) return false;
+            if (File.Exists(expanded) || Directory.Exists(expanded)) return false;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string? ExtractPathFromName(string valueName)
+    {
+        var name = valueName.Trim();
+        if (name.Length == 0) return null;
+        const string suffix = ".FriendlyAppName";
+        if (name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) name = name[..^suffix.Length].Trim();
+        if (!Path.IsPathRooted(name)) return null;
+        return name;
+    }
 
     public static string? ExtractExecutablePath(string? command)
     {

@@ -22,6 +22,7 @@ public enum IconKind
     AppWindow,
     Code,
     Database,
+    Globe,
     External,
     Restart
 }
@@ -166,6 +167,11 @@ public static class AppIcons
                 g.DrawLine(pen, 0.84f, 0.24f, 0.84f, 0.76f);
                 g.DrawArc(pen, 0.16f, 0.64f, 0.68f, 0.24f, 0, 180);
                 g.DrawArc(pen, 0.16f, 0.42f, 0.68f, 0.24f, 0, 180);
+                break;
+            case IconKind.Globe:
+                g.DrawEllipse(pen, 0.14f, 0.14f, 0.72f, 0.72f);
+                g.DrawEllipse(pen, 0.34f, 0.14f, 0.32f, 0.72f);
+                g.DrawLine(pen, 0.14f, 0.5f, 0.86f, 0.5f);
                 break;
             case IconKind.External:
                 g.DrawLines(pen, new[] { new PointF(0.5f, 0.18f), new PointF(0.16f, 0.18f), new PointF(0.16f, 0.84f), new PointF(0.82f, 0.84f), new PointF(0.82f, 0.5f) });

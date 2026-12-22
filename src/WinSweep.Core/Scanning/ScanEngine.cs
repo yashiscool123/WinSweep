@@ -63,7 +63,8 @@ public sealed class ScanEngine
             CancellationToken = ct
         };
 
-        int total = rules.PathRules.Count + (systemSelected ? rules.RegistryRules.Count : 0) + extraDrives.Count;
+        var allPathRules = rules.PathRules.Concat(rules.BrowserRules).ToList();
+        int total = allPathRules.Count + (systemSelected ? rules.RegistryRules.Count : 0) + extraDrives.Count;
         report.RulesTotal = total;
 
         int done = 0;
@@ -99,7 +100,7 @@ public sealed class ScanEngine
 
         Report("Preparing scan…");
 
-        foreach (var rule in rules.PathRules)
+        foreach (var rule in allPathRules)
         {
             ct.ThrowIfCancellationRequested();
             Report($"Checking: {rule.Name}");
