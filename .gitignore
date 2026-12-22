@@ -7,6 +7,9 @@ dist/
 # Local code-signing certificate (never commit)
 signing/
 
+# Local Vercel project link
+.vercel/
+
 # IDE and tooling
 .vs/
 .freebuff/

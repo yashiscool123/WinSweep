@@ -1,6 +1,7 @@
 using System.Drawing.Drawing2D;
 using WinSweep.App.Controls;
 using WinSweep.App.Theme;
+using WinSweep.Core.Utilities;
 
 namespace WinSweep.App.Views;
 
@@ -69,7 +70,7 @@ public sealed class HeroPanel : Control
         int leftW = Math.Min(S(470), (int)(Width * 0.54));
 
         // Badge.
-        var badgeText = "WINDOWS AI CLEANER";
+        var badgeText = $"WINDOWS AI CLEANER · v{AppPaths.VersionLabel}";
         var badgeMeasure = TextRenderer.MeasureText(g, badgeText, UiFont.TinyBold, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding);
         int badgeW = badgeMeasure.Width + S(34);
         var badgeRect = new RectangleF(pad, top, badgeW, S(24));
@@ -115,7 +116,7 @@ public sealed class HeroPanel : Control
         // Small note beside the Scan button.
         if (_scanButton.Right + S(12) < pad + leftW)
         {
-            TextRenderer.DrawText(g, "No account. No cloud. Runs on this PC.", UiFont.Small, new Rectangle(_scanButton.Right + S(14), _scanButton.Top, pad + leftW - _scanButton.Right - S(14), _scanButton.Height), Palette.TextDim,
+            TextRenderer.DrawText(g, "No account. No telemetry. Runs on this PC.", UiFont.Small, new Rectangle(_scanButton.Right + S(14), _scanButton.Top, pad + leftW - _scanButton.Right - S(14), _scanButton.Height), Palette.TextDim,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }
 

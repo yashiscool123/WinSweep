@@ -13,10 +13,13 @@ public sealed class MainForm : Form
     private readonly AppServices _services;
     private readonly Panel _sidebar;
     private readonly Panel _host;
-    private readonly NavButton _navClean, _navBackups, _navRules;
+    private readonly NavButton _navClean, _navBackups, _navRules, _navAbout;
     private readonly CleanView _cleanView;
+    private readonly UpdateCoordinator _updates;
+    private AboutView? _aboutView;
     private BackupsView? _backupsView;
     private RulesView? _rulesView;
+    private bool _autoUpdateExit;
 
     public MainForm()
     {
@@ -32,7 +35,7 @@ public sealed class MainForm : Form
             RequestElevation = RequestElevation
         };
 
-        Text = AppPaths.DisplayName;
+        Text = $"{AppPaths.DisplayName} v{AppPaths.VersionLabel}";
         AutoScaleMode = AutoScaleMode.Dpi;
         AutoScaleDimensions = new SizeF(96F, 96F);
         ClientSize = new Size(1280, 840);
@@ -86,23 +89,28 @@ public sealed class MainForm : Form
         _navClean = MakeNav("Smart Clean", IconKind.Sparkle, 128);
         _navBackups = MakeNav("Backups & logs", IconKind.Clock, 178);
         _navRules = MakeNav("Rule database", IconKind.Sliders, 228);
+        _navAbout = MakeNav("About", IconKind.Shield, 278);
         _navClean.Click += (_, _) => SwitchView(0);
         _navBackups.Click += (_, _) => SwitchView(1);
         _navRules.Click += (_, _) => SwitchView(2);
+        _navAbout.Click += (_, _) => SwitchView(3);
         var footer = new SidebarFooter { Dock = DockStyle.Bottom, Height = 126, BackColor = Palette.Sidebar, IsAdmin = _services.IsAdmin };
         _sidebar.Controls.Add(brand);
         _sidebar.Controls.Add(toolsLabel);
         _sidebar.Controls.Add(_navClean);
         _sidebar.Controls.Add(_navBackups);
         _sidebar.Controls.Add(_navRules);
+        _sidebar.Controls.Add(_navAbout);
         _sidebar.Controls.Add(footer);
         toolsLabel.BringToFront();
         _navClean.BringToFront();
         _navBackups.BringToFront();
         _navRules.BringToFront();
+        _navAbout.BringToFront();
 
         _host = new Panel { Dock = DockStyle.Fill, BackColor = Palette.Bg, Margin = Padding.Empty };
         _cleanView = new CleanView(_services) { Dock = DockStyle.Fill };
+        _updates = new UpdateCoordinator(ExitForUpdate, CanAutoUpdateNow);
         _host.Controls.Add(_cleanView);
 
         root.Controls.Add(_sidebar, 0, 0);
@@ -140,13 +148,21 @@ public sealed class MainForm : Form
             _host.Controls.Add(_rulesView);
             created = true;
         }
+        else if (index == 3 && _aboutView == null)
+        {
+            _aboutView = new AboutView(_updates) { Dock = DockStyle.Fill, Visible = false };
+            _host.Controls.Add(_aboutView);
+            created = true;
+        }
 
         _cleanView.Visible = index == 0;
         if (_backupsView != null) _backupsView.Visible = index == 1;
         if (_rulesView != null) _rulesView.Visible = index == 2;
+        if (_aboutView != null) _aboutView.Visible = index == 3;
         _navClean.Active = index == 0;
         _navBackups.Active = index == 1;
         _navRules.Active = index == 2;
+        _navAbout.Active = index == 3;
         if (created) MemoryTrim.ScheduleAfterIdle();
     }
 
@@ -162,11 +178,46 @@ public sealed class MainForm : Form
         NativeMethods.UseDarkTitleBar(this);
         _cleanView.RefreshDrives();
         BeginInvoke(MemoryTrim.ScheduleAfterIdle);
+        BeginInvoke(new Action(CheckUpdatesOnStartup));
+    }
+
+    private async void CheckUpdatesOnStartup()
+    {
+        try
+        {
+            await _updates.CheckAsync(manual: false);
+            if (!_updates.UpdateAvailable || _updates.InstallInitiated) return;
+            var version = _updates.Latest?.Version ?? "new";
+            if (_updates.AutoUpdate && _updates.CanInstallAutomatically && CanAutoUpdateNow())
+            {
+                await _updates.InstallLatestAsync();
+                return;
+            }
+            if (_updates.Settings.LastNotifiedVersion == version) return;
+            _updates.MarkNotified(version);
+            var answer = MessageBox.Show(this,
+                $"WinSweep {version} is available. You have v{AppPaths.VersionLabel}.\n\nOpen the update page?",
+                AppPaths.DisplayName + " update", MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1);
+            if (answer == DialogResult.Yes)
+                ShellActions.OpenUrl(AppPaths.WebsiteUrl);
+        }
+        catch (Exception ex)
+        {
+            AppPaths.WriteLog("Startup update check failed: " + ex);
+        }
+    }
+
+    private bool CanAutoUpdateNow() => !_autoUpdateExit && !_cleanView.IsCleaning && !_cleanView.IsScanning;
+
+    private void ExitForUpdate()
+    {
+        _autoUpdateExit = true;
+        Application.Exit();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (_cleanView.IsCleaning)
+        if (_cleanView.IsCleaning && !_autoUpdateExit)
         {
             e.Cancel = true;
             MessageBox.Show(this, "A cleanup is in progress. Wait for it to finish before closing WinSweep.", "Cleanup in progress", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -274,9 +325,9 @@ public sealed class MainForm : Form
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
             TextRenderer.DrawText(g, IsAdmin ? "Full cleanup available" : "Restart to clean system items", UiFont.Small, new Rectangle(S(24), S(36), Width - S(32), S(20)), Palette.TextMuted,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
-            TextRenderer.DrawText(g, "Local only · No telemetry", UiFont.Small, new Rectangle(S(24), S(66), Width - S(32), S(20)), Palette.TextDim,
+            TextRenderer.DrawText(g, "Local cleanup · No telemetry", UiFont.Small, new Rectangle(S(24), S(66), Width - S(32), S(20)), Palette.TextDim,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
-            TextRenderer.DrawText(g, $"WinSweep v{AppPaths.VersionLabel}", UiFont.Small, new Rectangle(S(24), S(88), Width - S(32), S(20)), Palette.TextDim,
+            TextRenderer.DrawText(g, $"WinSweep v{AppPaths.VersionLabel}", UiFont.SmallBold, new Rectangle(S(24), S(88), Width - S(32), S(20)), Palette.TextMuted,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }
     }

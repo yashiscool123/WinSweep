@@ -3,6 +3,7 @@ using WinSweep.Core.Cleaning;
 using WinSweep.Core.Models;
 using WinSweep.Core.Rules;
 using WinSweep.Core.Scanning;
+using WinSweep.Core.Updates;
 using WinSweep.Core.Utilities;
 
 namespace WinSweep.SelfTest;
@@ -33,6 +34,7 @@ internal static class Program
         Run("Registry backup, clean and restore", TestRegistryBackupCleanRestore);
         Run("Registry value cleanup", TestRegistryValueCleanup);
         Run("Registry backup failure gate", TestRegistryBackupGate);
+        Run("Update manifest, version compare and checksum", TestUpdates);
 
         Console.WriteLine();
         Console.WriteLine($"Passed: {_passed}  Failed: {_failed}");
@@ -792,6 +794,65 @@ internal static class Program
             try { using var b = RegistryPathParser.OpenBase(RegistryHive.CurrentUser); b.DeleteSubKeyTree(subRoot, false); } catch { }
             SafeDelete(tempRoot);
         }
+    }
+
+    private static void TestUpdates()
+    {
+        var hex = new string('a', 64);
+        var manifest = UpdateService.ParseManifest(
+            "{\"version\":\"v1.2.0\",\"installerUrl\":\"https://example.com/WinSweep-Setup-1.2.0.exe\",\"installerSha256\":\"" + hex + "\",\"portableUrl\":\"https://example.com/WinSweep-Portable-1.2.0.zip\"}");
+        Check(manifest != null && manifest.Version == "1.2.0", "manifest version parses and drops the leading v");
+        Check(manifest?.InstallerUrl == "https://example.com/WinSweep-Setup-1.2.0.exe" && manifest?.PortableUrl == "https://example.com/WinSweep-Portable-1.2.0.zip", "manifest download links parse");
+        Check(manifest != null && UpdateService.IsSha256Hex(manifest.InstallerSha256), "manifest checksum is accepted");
+        Check(UpdateService.ParseManifest("{not json") == null, "broken manifest JSON is rejected");
+        Check(UpdateService.ParseManifest("{\"version\":\"abc\"}") == null, "non-version manifest is rejected");
+        Check(UpdateService.ParseManifest("") == null, "empty manifest is rejected");
+        Check(UpdateService.ParseManifest("{\"version\":\"1.2.0\",\"installerUrl\":\"http://example.com/setup.exe\"}")?.Version == "1.2.0", "plain HTTP URL parses but is blocked by IsHttpsUrl");
+        Check(UpdateService.IsHttpsUrl("https://winsweep.vercel.app/api/update"), "HTTPS feed URL is allowed");
+        Check(!UpdateService.IsHttpsUrl("http://winsweep.vercel.app/api/update"), "HTTP feed URL is rejected");
+        Check(!UpdateService.IsHttpsUrl("file:///C:/setup.exe"), "file URL is rejected");
+        Check(!UpdateService.IsHttpsUrl(null), "empty URL is rejected");
+
+        Check(UpdateService.IsNewer("1.1.0", "1.2.0"), "1.2.0 is newer than 1.1.0");
+        Check(UpdateService.IsNewer("1.1.0", "1.1.0.1"), "1.1.0.1 is newer than 1.1.0");
+        Check(!UpdateService.IsNewer("1.1.0", "1.1.0"), "same version is not newer");
+        Check(!UpdateService.IsNewer("1.2.0", "1.1.9"), "older version is not newer");
+        Check(!UpdateService.IsNewer("1.1.0", "bad"), "invalid latest version is not newer");
+        Check(!UpdateService.IsNewer("", "1.2.0"), "empty current version is not newer");
+
+        Check(UpdateService.IsSha256Hex(hex), "64 hex characters are a valid SHA-256");
+        Check(UpdateService.IsSha256Hex("sha256:" + hex.ToUpperInvariant()), "sha256: prefix and upper case are accepted");
+        Check(!UpdateService.IsSha256Hex("abc"), "short checksum is rejected");
+        Check(!UpdateService.IsSha256Hex(new string('z', 64)), "non-hex checksum is rejected");
+        Check(!UpdateService.IsSha256Hex(null), "missing checksum is rejected");
+
+        var root = NewTempDir("updates");
+        try
+        {
+            var file = Path.Combine(root, "fixture.bin");
+            File.WriteAllBytes(file, new byte[] { 1, 2, 3, 4 });
+            var actual = UpdateService.ComputeSha256(file);
+            Check(actual != null && actual.Length == 64 && actual == actual.ToLowerInvariant(), "SHA-256 is 64 lower-case hex characters");
+            Check(UpdateService.VerifySha256(file, actual), "matching checksum verifies");
+            Check(UpdateService.VerifySha256(file, "sha256:" + actual!.ToUpperInvariant()), "prefixed upper-case checksum verifies");
+            Check(!UpdateService.VerifySha256(file, new string('0', 64)), "wrong checksum fails");
+            Check(!UpdateService.VerifySha256(file, ""), "empty checksum fails");
+            Check(UpdateService.ComputeSha256(Path.Combine(root, "missing.bin")) == null, "missing file has no checksum");
+            Check(!UpdateService.VerifySha256(Path.Combine(root, "missing.bin"), actual), "missing file does not verify");
+
+            Check(UpdateService.IsInstalledCopy(Path.Combine(AppPaths.LocalAppData, "Programs", "WinSweep", "WinSweep.exe")), "per-user install folder is detected");
+            Check(!UpdateService.IsInstalledCopy(Path.Combine(root, "WinSweep.exe")), "portable folder is not an installed copy");
+
+            var settingsPath = Path.Combine(root, "settings.json");
+            var defaults = UpdateSettingsStore.Load(settingsPath);
+            Check(defaults.AutoUpdate, "auto-update is on by default");
+            UpdateSettingsStore.Save(new UpdateSettings { AutoUpdate = false, LastNotifiedVersion = "1.2.0" }, settingsPath);
+            var loaded = UpdateSettingsStore.Load(settingsPath);
+            Check(!loaded.AutoUpdate && loaded.LastNotifiedVersion == "1.2.0", "update settings round-trip");
+            File.WriteAllText(settingsPath, "{not json");
+            Check(UpdateSettingsStore.Load(settingsPath).AutoUpdate, "broken settings file falls back to auto-update on");
+        }
+        finally { SafeDelete(root); }
     }
 
     private static string NewTempDir(string tag)

@@ -6,7 +6,13 @@ public static class AppPaths
 {
     public const string ProductName = "WinSweep";
     public const string DisplayName = "WinSweep AI Cleaner";
-    public const string VersionLabel = "1.1.0";
+    public const string VersionLabel = "1.2.0";
+    public const string WebsiteUrl = "https://winsweep.vercel.app";
+    public const string UpdateFeedUrl = "https://winsweep.vercel.app/api/update";
+    public const string PrivacyUrl = "https://winsweep.vercel.app/privacy";
+    public const string GitHubProfileUrl = "https://www.github.com/yashiscool123";
+    public const string GitHubRepoUrl = "https://github.com/yashiscool123/WinSweep";
+    public const string CopyrightHolder = "YS";
 
     public static string LocalAppData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     public static string RoamingAppData => Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
@@ -26,6 +32,7 @@ public static class AppPaths
     public static string RulesDir => Path.Combine(DataDir, "Rules");
     public static string BackupsDir => Path.Combine(DataDir, "Backups");
     public static string LogsDir => Path.Combine(DataDir, "Logs");
+    public static string UpdatesDir => Path.Combine(DataDir, "Updates");
 
     public static void EnsureDataDirectories()
     {

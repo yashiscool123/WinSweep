@@ -22,11 +22,24 @@ The prebuilt app is in `dist\WinSweep.exe` (self-contained, single file). Start 
 
 Other release files in `dist`:
 
-- `WinSweep-Portable-1.1.0.zip`: extract the folder and run the signed `WinSweep.exe`. No install is needed. Keep the `rules` folder beside the exe.
-- `WinSweep-Setup-1.1.0.exe`: per-user installer (no administrator rights needed). It installs to `%LOCALAPPDATA%\Programs\WinSweep` and adds Start Menu and optional desktop shortcuts. Uninstalling keeps your rules, backups and logs in `%LOCALAPPDATA%\WinSweep`.
+- `WinSweep-Portable-1.2.0.zip`: extract the folder and run the signed `WinSweep.exe`. No install is needed. Keep the `rules` folder beside the exe.
+- `WinSweep-Setup-1.2.0.exe`: per-user installer (no administrator rights needed). It installs to `%LOCALAPPDATA%\Programs\WinSweep` and adds Start Menu and optional desktop shortcuts. Uninstalling keeps your rules, backups and logs in `%LOCALAPPDATA%\WinSweep`.
 - `SHA256SUMS.txt`: SHA-256 checksums of `WinSweep.exe`, the portable ZIP and the installer. Every build rewrites this file.
 
 The portable and installed builds both keep rules, backups and logs in `%LOCALAPPDATA%\WinSweep`.
+
+## Website, updates and About
+
+New in 1.2.0: Vercel website at <https://winsweep.vercel.app> with download page and privacy policy, startup update check and auto-update, version shown in every main view and the window title, and an About page with YS credits and the exclusive copyright license.
+
+- Website: <https://winsweep.vercel.app> (Vercel project `winsweep`, source in `website/`). It has the download page, the privacy policy at `/privacy`, and the update feed at `/api/update` (static fallback at `/update.json`).
+- The website tells about the app, lists the download files (installer, portable ZIP, checksums), and shows the latest version from the update feed. The feed reads the latest stable GitHub release and returns the version, installer link, portable link, checksums link and installer SHA-256.
+- The app checks `https://winsweep.vercel.app/api/update` at startup. The version is always shown in the window title, the sidebar footer, the landing badge and the About page.
+- Auto-update is on by default for the installed app (`%LOCALAPPDATA%\Programs\WinSweep`). When a newer version is found, WinSweep downloads `WinSweep-Setup-<version>.exe` to `%LOCALAPPDATA%\WinSweep\Updates`, checks its SHA-256 against the feed, runs the installer silently and restarts the app. The **About** page has **Check for updates**, **Install update** and the **Install updates automatically** checkbox. The choice is saved in `%LOCALAPPDATA%\WinSweep\settings.json`.
+- The portable build checks for updates and offers the website link when a newer version is found. It does not install the per-user app by itself.
+- The About page credits the developer, YS, and links to the GitHub profile <https://www.github.com/yashiscool123> and the project <https://github.com/yashiscool123/WinSweep>. It also shows the exclusive copyright license for YS.
+- Privacy: the app has no telemetry or analytics. The update check sends no personal data. Read the full policy at <https://winsweep.vercel.app/privacy>.
+- License: **Exclusive Copyright License — Copyright © 2026 YS (https://www.github.com/yashiscool123). All rights reserved.** WinSweep AI Cleaner, its source code, rule database, releases and website are the exclusive property of YS. No part may be copied, modified, distributed or sold without written permission from YS. See `LICENSE`.
 
 1. Review the items. Use the search box, the All/Safe/Review filter, and the bulk buttons (Recommended, All, None, Flagged).
 2. Click **Clean selected**.
@@ -170,16 +183,20 @@ The version comes from `src\WinSweep.App\WinSweep.App.csproj` and must match `Ap
 
 On every push to `main`, GitHub Actions runs the same script (`.github/workflows/build-main.yml`) on `windows-latest` and uploads `dist\WinSweep.exe`, `dist\rules`, the portable ZIP, the installer and `dist\SHA256SUMS.txt` as the `WinSweep-dist` artifact. The workflow uses the `WINSWEEP_SIGN_CERT_BASE64` repository secret for a trusted certificate. When that secret is not set, it makes a local self-signed certificate.
 
+The website deploys from `main` with `.github/workflows/deploy-website.yml`. A push that changes `website/**` or the workflow file, or a manual **Deploy website** run, pulls the Vercel project and deploys `website/` to production at <https://winsweep.vercel.app>. Add a repository secret named `VERCEL_TOKEN` with a Vercel account token. The workflow already contains the public Vercel team and project IDs; optional secrets `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` override them.
+
 Signing: `scripts\sign.ps1` signs `dist\WinSweep.exe` and the installer with the same certificate, using `signtool.exe` if it is installed, or PowerShell `Set-AuthenticodeSignature` (no timestamp) if not. By default it uses the local self-signed certificate `signing\winsweep-codesign.pfx` (password `winsweep-local`), made by `scripts\new-codesign-cert.ps1`. Put a trusted `.pfx` path in `WINSWEEP_SIGN_CERT` and its password in `WINSWEEP_CERT_PASSWORD` to sign with a trusted certificate. A missing certificate stops the build.
 
 ## Project layout
 
-- `src/WinSweep.Core` — scanning, cleaning, registry backup, rule loader, models.
-- `src/WinSweep.App` — WinForms UI, theme, dialogs, views, icon and manifest.
+- `src/WinSweep.Core` — scanning, cleaning, registry backup, rule loader, models, updates.
+- `src/WinSweep.App` — WinForms UI, theme, dialogs, views, About page, update coordinator, icon and manifest.
 - `tests/WinSweep.SelfTest` — core self-test runner and read-only scan probe.
 - `rules` — bundled flat-file rule database.
 - `installer` — Inno Setup 6 installer script.
 - `scripts` — release build script (`build-release.ps1`), signing script (`sign.ps1`) and local certificate script (`new-codesign-cert.ps1`).
 - `signing` — local self-signed code-signing certificate `winsweep-codesign.pfx` (not for public releases).
 - `dist` — release files: direct-run app, portable ZIP, installer and SHA-256 checksum file.
+- `website` — Vercel website: homepage, privacy policy, update feed and static fallback manifest. Deployed from `main` by `.github/workflows/deploy-website.yml`.
+- `LICENSE` — exclusive copyright license for YS.
 - `AGENTS.md` — rules for coding agents, including the fixed build contract.

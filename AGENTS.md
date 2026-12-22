@@ -19,6 +19,8 @@ map to a real scan or cleanup operation.
 | Rules | `rules` | Bundled TSV/TXT rule database |
 | Installer | `installer\winsweep.iss` | Inno Setup 6 script |
 | Release build | `scripts\build-release.ps1` | The one build entry point |
+| Website | `website` | Vercel site at `https://winsweep.vercel.app`: homepage, privacy policy and update feed |
+| License | `LICENSE` | Exclusive copyright license for YS |
 | Outputs | `dist` | Direct-run app, portable ZIP and installer |
 
 Stack: C#, .NET 11 (`net11.0-windows`), WinForms, `LangVersion=latest`, nullable enabled. Do not
@@ -44,8 +46,10 @@ add third-party packages unless the user asks. Keep memory and CPU use low.
   databases.
 - **Leftovers need review.** Uninstalled-app leftover rules are `Review`/`Caution`,
   `DefaultOn=false`. The scanner must refuse a leftover rule that is selected by default.
-- **Local only.** No telemetry, analytics, network calls or background services. All data stays in
-  `%LOCALAPPDATA%\WinSweep`.
+- **Local cleanup, no telemetry.** No telemetry, analytics or background services. All app data
+  stays in `%LOCALAPPDATA%\WinSweep`. The only network calls are the update check to
+  `https://winsweep.vercel.app/api/update` and the installer download from the official GitHub
+  release. Both send no personal data. See `website/privacy.html`.
 - **Say what was verified.** Never report a feature as working when it was only compiled. State
   what was run, what was not run, and why.
 
@@ -141,10 +145,15 @@ src\WinSweep.Core\
   Utilities\AppPaths.cs         data paths, rules copy, version label, app log
   Utilities\DiskUtil.cs         fixed-disk list, SSD/HDD detection
 
+src\WinSweep.Core\
+  Updates\UpdateService.cs      update feed parse, version compare, checksum, installer download
+
 src\WinSweep.App\
   Program.cs                    startup, UI setup, bundled rule copy, error handling
-  MainForm.cs                   window, sidebar, page hosting, admin banner
+  MainForm.cs                   window, sidebar, page hosting, admin banner, startup update check
+  UpdateCoordinator.cs          update state, auto-update setting, verified installer run
   Views\HeroPanel.cs            landing page and disks
+  Views\AboutView.cs            version, update controls, links, credits and copyright license
   Views\ResultsView.cs          results grid, filters, search, selection, cleanup actions, UIA peers
   Views\BackupsView.cs          backup folder and app log
   Views\RulesView.cs            rule database page and "Restore defaults"
@@ -166,6 +175,13 @@ scripts\build-release.ps1      fixed build + self-test + publish + sign app + po
 scripts\sign.ps1               signs files with signtool.exe or PowerShell Set-AuthenticodeSignature
 scripts\new-codesign-cert.ps1  makes the local self-signed signing certificate
 .github\workflows\build-main.yml  CI: runs build-release.ps1 on main and uploads dist artifacts
+.github\workflows\deploy-website.yml  CI: deploys website/ to Vercel production from main (needs VERCEL_TOKEN secret)
+website\index.html            homepage: features, download, about, credits, copyright
+website\privacy.html          privacy policy
+website\api\update.js         Vercel update feed (latest GitHub release manifest, static fallback)
+website\update.json           static fallback manifest
+website\app.js, styles.css    site script and theme
+LICENSE                       exclusive copyright license for YS
 ```
 
 ## 6. Rule database rules
@@ -208,7 +224,7 @@ scripts\new-codesign-cert.ps1  makes the local self-signed signing certificate
   keeps `bin`, `obj`, `build`, `dist` and `signing` (the local `.pfx`) out of Git.
 - Do not delete or change existing user backups, rules or app data outside a controlled test.
 
-## 9. Known limits (v1.1.0)
+## 9. Known limits (v1.2.0)
 
 - Tested in standard mode with synthetic fixtures and UIA checks. Admin mode is not covered by
   automated UI tests; test it by hand when admin-mode code changes.
@@ -217,5 +233,24 @@ scripts\new-codesign-cert.ps1  makes the local self-signed signing certificate
 - The installer is per-user (`PrivilegesRequired=lowest`) and installs under
   `%LOCALAPPDATA%\Programs\WinSweep`; it does not install a service or machine-wide registry keys.
 - Portable and installed builds both use `%LOCALAPPDATA%\WinSweep` for rules, backups and logs.
-- Version `1.1.0` lives in `WinSweep.App.csproj` (`Version`), `FileVersion` and
+- Version `1.2.0` lives in `WinSweep.App.csproj` (`Version`), `FileVersion` and
   `AppPaths.VersionLabel`; the release script rejects a mismatch.
+- Website deploys run on pushes to `main` that change `website/**` and on manual dispatch
+  (`.github/workflows/deploy-website.yml`). The workflow runs `vercel pull --environment=production`
+  and `vercel deploy --prod` in `website/`. Vercel builds the site on deploy. It needs the
+  `VERCEL_TOKEN` repository secret; the public `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` defaults
+  are in the workflow.
+- The website update feed reads the latest stable GitHub release. `website/api/update.js`
+  returns the version, asset links and installer SHA-256; update `website/update.json` fallback
+  and the download file names on the homepage when the version changes.
+- Auto-update runs only for the installed app (`%LOCALAPPDATA%\Programs\WinSweep`). It downloads
+  `WinSweep-Setup-<version>.exe` to `%LOCALAPPDATA%\WinSweep\Updates`, verifies the SHA-256 from
+  the feed, runs the installer silently (`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+  /CLOSEAPPLICATIONS`) and restarts the app. The portable build checks for updates and opens
+  the website instead. The auto-update toggle is stored in
+  `%LOCALAPPDATA%\WinSweep\settings.json`.
+- Version is always shown in the window title, the sidebar footer, the landing badge and the
+  About page.
+- Credits and copyright: developer YS, `https://www.github.com/yashiscool123`, project
+  `https://github.com/yashiscool123/WinSweep`. The exclusive copyright license for YS appears in
+  the About page, the website, `website/privacy.html` and `LICENSE`.

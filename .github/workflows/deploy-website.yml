@@ -1,0 +1,55 @@
+name: Deploy website
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'website/**'
+      - '.github/workflows/deploy-website.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-website-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The IDs are public. A repository secret or variable with the same name overrides them.
+  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID || 'team_R7QwFG2BRV3yuITtMCY39Ill' }}
+  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID || 'prj_WmYXF3sF1inIwhMmjpv1OeFWqn7m' }}
+
+jobs:
+  deploy:
+    name: Deploy website to Vercel
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Check Vercel token
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::Repository secret VERCEL_TOKEN is not set. Add a Vercel account token to deploy the website."
+            exit 1
+          fi
+
+      - name: Pull Vercel project
+        working-directory: website
+        run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+
+      - name: Deploy to production
+        working-directory: website
+        run: vercel deploy --prod --yes --token="$VERCEL_TOKEN"

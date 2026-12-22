@@ -32,6 +32,7 @@ public sealed class CleanView : UserControl
     private bool _cleaning;
 
     public bool IsCleaning => _cleaning;
+    public bool IsScanning => _scanning;
 
     private ResultsView Results
     {
