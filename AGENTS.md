@@ -1,0 +1,219 @@
+# AGENTS.md — WinSweep AI Cleaner
+
+Instructions for coding agents (Freebuff, Claude Code, Codex, Gemini CLI, Cursor, Copilot and
+others) working in this repository. The structure follows the sibling projects in
+`F:\New OpenCode Project` (Sift, DeBloatTV, cleanyourtv): short hard rules first, then a code map,
+a fixed build contract and a verification checklist.
+
+## 1. What this project is
+
+WinSweep AI Cleaner is a low-footprint Windows desktop cleaner. It scans local disks, shows what
+can be removed, and removes only the items the user selects. It is not a mockup: every action must
+map to a real scan or cleanup operation.
+
+| Part | Path | Purpose |
+| --- | --- | --- |
+| Core library | `src/WinSweep.Core` | Scanners, rule loader, cleanup engine, registry backup, models, path utilities |
+| Desktop app | `src/WinSweep.App` | .NET 11 WinForms UI, theme, custom controls, dialogs, views, icon, manifest |
+| Self-tests | `tests/WinSweep.SelfTest` | Core checks and the read-only `--scan` probe |
+| Rules | `rules` | Bundled TSV/TXT rule database |
+| Installer | `installer\winsweep.iss` | Inno Setup 6 script |
+| Release build | `scripts\build-release.ps1` | The one build entry point |
+| Outputs | `dist` | Direct-run app, portable ZIP and installer |
+
+Stack: C#, .NET 11 (`net11.0-windows`), WinForms, `LangVersion=latest`, nullable enabled. Do not
+add third-party packages unless the user asks. Keep memory and CPU use low.
+
+## 2. Non-negotiable rules
+
+- **Registry backup first.** Before any registry key or value is changed, export every selected
+  key and its subkeys to one `.reg` file in `Backups`. If a key cannot be backed up, do not change
+  it. Never remove a registry item without a verified backup.
+- **Sign-in, License & Keys is opt-in only.** Every rule in this category is `Caution`,
+  `DefaultOn=false`, and is never selected by default, by **Recommended** or by **Flagged**. This
+  is enforced in code, not only in the rule files. Do not weaken it.
+- **Conservative default selection.** Only rules that are `Safe`, `DefaultOn=true`, and not in
+  `Sign-in, License & Keys` are selected after a scan. History, models, drivers, installers, DISM,
+  leftovers and registry history stay opt-in.
+- **File deletion is permanent.** Files do not go to the Recycle Bin. Locked or in-use files are
+  skipped. Keep age gates working (`MinAgeHours`).
+- **Running mode.** The app starts in standard mode (`asInvoker`). Administrator-only items are
+  never cleaned until the user restarts the app as administrator. Do not silently elevate.
+- **Keep the kept-out list.** Do not add Windows Installer cache files, shared DLL registration,
+  service keys, startup approval keys, file associations or live Windows Search and event-log
+  databases.
+- **Leftovers need review.** Uninstalled-app leftover rules are `Review`/`Caution`,
+  `DefaultOn=false`. The scanner must refuse a leftover rule that is selected by default.
+- **Local only.** No telemetry, analytics, network calls or background services. All data stays in
+  `%LOCALAPPDATA%\WinSweep`.
+- **Say what was verified.** Never report a feature as working when it was only compiled. State
+  what was run, what was not run, and why.
+
+## 3. Build and release contract — always compile the same way
+
+Every build that produces artifacts must use the single entry point:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-release.ps1
+```
+
+Do not publish with a different `dotnet publish` command or different flags. This is the standard
+build for every change and every release.
+
+The script always does all of this in order:
+
+1. Reads the version from `src\WinSweep.App\WinSweep.App.csproj` and checks that
+   `AppPaths.VersionLabel` matches. Bump both together.
+2. Builds the solution: `dotnet build WinSweep.sln -c Release --nologo`.
+3. Runs the self-test runner. A failed test stops the build.
+4. Publishes the app with these fixed flags:
+   `-c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false -p:DebugType=none`
+5. Writes every release output to `dist`:
+
+| Output | What it is |
+| --- | --- |
+| `dist\WinSweep.exe` + `dist\rules\` | Direct-run app. Keep the `rules` folder beside the exe. The build signs the exe before it builds the portable ZIP and the installer. |
+| `dist\WinSweep-Portable-<version>.zip` | Portable ZIP with the signed `WinSweep-Portable-<version>\WinSweep.exe` and `rules\`. Extract and run. No install. |
+| `dist\WinSweep-Setup-<version>.exe` | Per-user Inno Setup installer. Installs to `%LOCALAPPDATA%\Programs\WinSweep`, adds Start Menu and optional desktop shortcuts. No administrator rights needed. The build signs it with `scripts\sign.ps1`. |
+| `dist\SHA256SUMS.txt` | SHA-256 checksums of the three files above. It is rewritten on every build. Check with `Get-FileHash -Algorithm SHA256 <file>` in PowerShell or `sha256sum -c SHA256SUMS.txt` in a shell that has `sha256sum`. |
+
+Rules for builds:
+
+- Requirements: Windows 11, the .NET 11 SDK, and Inno Setup 6 (`ISCC.exe`). The script finds
+  `ISCC.exe` in the standard Program Files or `%LOCALAPPDATA%\Programs\Inno Setup 6` paths, or
+  takes `-InnoSetupPath`.
+- Always produce both the portable ZIP and the installer. Do not ship one without the other.
+- Keep `EnableCompressionInSingleFile=false`. Compression raises private memory after a scan
+  because the bundle is loaded into private memory. The exe is about 114 MB on purpose.
+- The portable version keeps its settings, rules, backups and logs in
+  `%LOCALAPPDATA%\WinSweep`, the same as the installed version.
+- Uninstalling the app keeps `%LOCALAPPDATA%\WinSweep` (user rules, backups and logs). Do not add
+  an uninstall delete rule for that folder.
+- The app exe and the installer are signed on every build with the same certificate.
+  `scripts\sign.ps1` uses `WINSWEEP_SIGN_CERT` and `WINSWEEP_CERT_PASSWORD` when set, or the local
+  self-signed `signing\winsweep-codesign.pfx` (made by `scripts\new-codesign-cert.ps1`, not
+  committed). A missing certificate stops the build. The app exe is signed first, then the
+  portable ZIP and the installer use that signed exe. Windows does not trust the self-signed
+  certificate, so SmartScreen warns on first run.
+- Release staging goes under `build\`. Only final deliverables belong in `dist\`.
+
+## 4. Verification discipline
+
+A change counts as done only after the smallest real check passes.
+
+- Code change: run `scripts\build-release.ps1`. It builds, runs the self-tests and creates all
+  three release outputs and `dist\SHA256SUMS.txt`. Report the self-test result and the output files.
+- Rule load or scan change: also run the read-only scan probe:
+  `tests\WinSweep.SelfTest\bin\Release\net11.0-windows\WinSweep.SelfTest.exe --scan`.
+- UI change: start the published app (`dist\WinSweep.exe`) and exercise the changed screen. For a
+  UI change that was not viewed, say that it was not viewed.
+- UIA change: test against the published app with synthetic data. The results grid exposes only
+  visible rows in the UIA tree; keep `GridPattern`/`TablePattern` access to all rows and raise
+  `AccessibleEvents.Reorder` when the view changes. See `ResultsView.cs`.
+- Never run cleanup on real system or app data during tests. Use small synthetic fixtures.
+- Cleanup tests: back up `%LOCALAPPDATA%\WinSweep\Rules\cleanup-rules.tsv` first, append unique
+  synthetic rules (`Safe`, `DefaultOn=false`), put fixtures in a unique folder under the user
+  profile (not `%TEMP%` and not under `%LOCALAPPDATA%`, because other rules claim those), select
+  only the fixture rows, verify the manifest, then restore the rules and delete the fixtures, test
+  manifest, temporary scripts and logs you created. Do not delete existing user backups.
+- Do not run broad test suites, audits or installers that touch real data unless asked. A silent
+  test install must use a temporary `/DIR=` and must be uninstalled afterwards.
+
+## 5. Code map
+
+```text
+src\WinSweep.Core\
+  Cleaning\CleanEngine.cs       file/driver/DISM cleanup, parallel file workers
+  Cleaning\BackupStore.cs       cleanup manifest JSON in Backups
+  Cleaning\RegistryBackup.cs    .reg export before registry changes, restore and failure gate
+  Models\CleanModels.cs         scan report, items, categories, risk levels
+  Models\RuleModels.cs          rule models and bundled rule file names
+  Rules\GlobExpander.cs         wildcard and %ENV% target expansion
+  Rules\RuleLoader.cs           TSV rule loading
+  Scanning\ScanEngine.cs        scan orchestration and report build
+  Scanning\PathScanner.cs       directory/file rules, claimed-folder handling
+  Scanning\AiDiscoveryScanner.cs AI cache/history discovery
+  Scanning\LeftoverScanner.cs   uninstalled-app folder/key leftovers
+  Scanning\DriverScanner.cs     older duplicate driver packages
+  Scanning\InstallerScanner.cs  older installers when a newer version exists
+  Scanning\RegistryScanner.cs   stale/orphan registry entries
+  Utilities\AppPaths.cs         data paths, rules copy, version label, app log
+  Utilities\DiskUtil.cs         fixed-disk list, SSD/HDD detection
+
+src\WinSweep.App\
+  Program.cs                    startup, UI setup, bundled rule copy, error handling
+  MainForm.cs                   window, sidebar, page hosting, admin banner
+  Views\HeroPanel.cs            landing page and disks
+  Views\ResultsView.cs          results grid, filters, search, selection, cleanup actions, UIA peers
+  Views\BackupsView.cs          backup folder and app log
+  Views\RulesView.cs            rule database page and "Restore defaults"
+  Dialogs\ConfirmDialog.cs      "Confirm cleanup"
+  Dialogs\ResultDialog.cs       "Cleanup summary"
+  Controls\UiControls.cs        custom-painted controls and ModernButton
+  Theme\*.cs                    palette, fonts, icons, DPI scaling
+  Assets\app.ico, app-256.png   app icon
+
+rules\cleanup-rules.tsv        file/folder/AI/driver/installer/DISM/leftover cleanup rules
+rules\registry-rules.tsv       registry cleanup rules
+rules\installer-aliases.tsv    installer file alias to installed app name
+rules\ai-keywords.txt          AI app folder name keywords
+
+tests\WinSweep.SelfTest\       200+ Core checks and the read-only --scan probe
+
+installer\winsweep.iss         Inno Setup 6 installer script
+scripts\build-release.ps1      fixed build + self-test + publish + sign app + portable ZIP + installer + sign installer + SHA256SUMS.txt
+scripts\sign.ps1               signs files with signtool.exe or PowerShell Set-AuthenticodeSignature
+scripts\new-codesign-cert.ps1  makes the local self-signed signing certificate
+```
+
+## 6. Rule database rules
+
+- Rules are loaded on every scan. The app copies a bundled rule file to
+  `%LOCALAPPDATA%\WinSweep\Rules` only when that file is missing, so existing user edits survive
+  updates. **Restore defaults** overwrites them with the bundled files.
+- `cleanup-rules.tsv` columns: `Id`, `Category`, `Name`, `Type`, `Target`, `Risk`, `DefaultOn`,
+  `MinAgeHours`, `DeleteRoot`, `MaxDepth`, `Description`. Rule order matters: earlier rules claim
+  folders and later rules skip claimed folders.
+- `registry-rules.tsv` columns: `Id`, `Category`, `Name`, `Type`, `Path`, `Risk`, `DefaultOn`,
+  `ProtectedValues`, `Description`. Only `HKCU` and `HKLM` (64-bit view) are supported.
+- A new rule must keep existing ids stable, use a unique id, and keep `DefaultOn=false` for
+  `Review`, `Caution`, history, sign-in/license, leftover and elevated items.
+- When rules change, update `README.md` and check that `dist\rules` is refreshed by the build.
+- When adding a new scanner type or rule format, add a self-test check for it.
+
+## 7. UI, accessibility and resource rules
+
+- Follow the existing dark theme and `Palette` scaling. Use existing custom controls
+  (`ModernButton`, cards, dialogs) instead of adding new UI frameworks.
+- Keep custom-painted controls accessible: expose names, values and states through UI Automation
+  where users and tests need them.
+- `ResultsView` exposes only displayed rows and their cells in the UIA tree. Do not expose all rows
+  as UIA children or name-search time will grow with row count. Keep `GridPattern` and
+  `TablePattern` working for direct row/cell access.
+- Bulk buttons are `Recommended`, `All`, `None`, `Flagged`. `Recommended` must never select
+  `Sign-in, License & Keys` items.
+- Memory: do not keep large scan objects alive after cleanup; keep the background memory trim on
+  startup, after scan/cleanup and after a page loads. Do not enable single-file compression.
+- Keep scanning and file cleanup parallel on SSD/unknown disks and single-worker on HDDs.
+
+## 8. Documentation and repository rules
+
+- `README.md` is the user-facing document. Keep it accurate when behavior, rules or build outputs
+  change.
+- Record measured numbers only when you measured them. Do not copy stale numbers into new claims.
+- Commit or push only when the user asks. Work on the `main` branch only. Do not commit
+  `build\` staging files. `dist` holds the release deliverables the user asked for. `.gitignore`
+  keeps `bin`, `obj`, `build`, `dist` and `signing` (the local `.pfx`) out of Git.
+- Do not delete or change existing user backups, rules or app data outside a controlled test.
+
+## 9. Known limits (v1.0.0)
+
+- Tested in standard mode with synthetic fixtures and UIA checks. Admin mode is not covered by
+  automated UI tests; test it by hand when admin-mode code changes.
+- The app exe and the installer are signed with a local self-signed certificate, so Windows does
+  not trust them and SmartScreen warns on first run until a trusted certificate is set.
+- The installer is per-user (`PrivilegesRequired=lowest`) and installs under
+  `%LOCALAPPDATA%\Programs\WinSweep`; it does not install a service or machine-wide registry keys.
+- Portable and installed builds both use `%LOCALAPPDATA%\WinSweep` for rules, backups and logs.
+- Version `1.0.0` lives in `WinSweep.App.csproj` (`Version`), `FileVersion` and
+  `AppPaths.VersionLabel`; the release script rejects a mismatch.

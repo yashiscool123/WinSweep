@@ -1,0 +1,39 @@
+# Installer file-name aliases, used to match an installer to the name shown in Installed Apps.
+# Columns: FileAlias (a word or prefix in the installer file name), InstalledName (the installed product name).
+FileAlias	InstalledName
+Code	visual studio code
+VSCode	visual studio code
+VSCodeUserSetup	visual studio code
+CodeSetup	visual studio code
+VSCodeUserSetup	visual studio code
+Node	node.js
+NodeJS	node.js
+Firefox	mozilla firefox
+msedge	microsoft edge
+Chrome	google chrome
+Edge	microsoft edge
+VLC	vlc media player
+ideaIC	IntelliJ IDEA
+ideaIE	IntelliJ IDEA
+ideaU	IntelliJ IDEA
+PyCharm	PyCharm
+GitHubDesktop	GitHub Desktop
+Docker	docker desktop
+7z	7-zip
+Zoom	zoom workplace
+Teams	microsoft teams
+LibreOffice	LibreOffice
+Thunderbird	mozilla thunderbird
+Postman	postman
+PowerToys	PowerToys
+Everything	everything
+Obsidian	obsidian
+Blender	blender
+GIMP	gimp
+Brave	brave browser
+Opera	opera
+Spotify	spotify
+Steam	steam
+Discord	discord
+Slack	slack
+Notepad++	notepad++

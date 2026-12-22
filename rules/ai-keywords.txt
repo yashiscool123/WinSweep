@@ -1,0 +1,46 @@
+# Directory-name keywords for AI app discovery.
+# A folder in AppData (or AppData\Packages) whose name matches a keyword is checked for caches, logs and history.
+# Add a new keyword on its own line to cover a new AI app. Lines starting with # are comments.
+chatgpt
+openai
+claude
+anthropic
+cursor
+windsurf
+copilot
+ollama
+lm-studio
+lmstudio
+perplexity
+gemini
+codeium
+tabnine
+continue
+aider
+gpt4all
+jan
+huggingface
+comfyui
+stablediffusion
+stabilitymatrix
+midjourney
+characterai
+trae
+msty
+chatbox
+cherrystudio
+openwebui
+anythingllm
+kilocode
+cline
+roo
+codex
+deepseek
+qwen
+goose
+opencode
+poe
+llama
+metaai
+antigravity
+freebuff

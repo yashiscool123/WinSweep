@@ -1,0 +1,178 @@
+# WinSweep AI Cleaner
+
+WinSweep is a Windows desktop app that finds reclaimable space and removes it on request. It is built with .NET 11 WinForms and keeps memory and CPU use low.
+
+It scans local disks and reports:
+
+- AI app caches, logs, crash reports, local history and downloaded models.
+- Windows temporary files, deep-clean items (legacy Internet cache, SetupAPI logs, Prefetch, font cache, Defender scan history, recent-file shortcuts, jump lists, Recycle Bin), update downloads, delivery optimization cache, log files, memory dumps, `Windows.old` and upgrade leftovers.
+- Older duplicate third-party driver packages. Only packages with the same original INF and a lower version than the newest copy are reported.
+- App logs, caches and temporary files from many common apps.
+- Older software installers when a newer version of the same product is installed.
+- Uninstalled app leftovers: app data folders and shared folders that do not match any installed app, plus top-level registry keys of apps that are no longer installed. All leftover items are opt-in and need review.
+- Unwanted Windows Registry entries: stale MuiCache names, stale App Paths, orphaned uninstall entries, opt-in MRU and usage history keys, and app leftovers.
+
+## Run
+
+The prebuilt app is in `dist\WinSweep.exe` (self-contained, single file). Start it and click **Scan now**. Choose disks at the top if you do not want to scan all local disks. `dist\WinSweep.exe` and the installer are signed with a self-signed certificate (`CN=WinSweep Self-Signed Code Signing`). Windows does not trust this certificate, so SmartScreen shows a warning on first run. Set `WINSWEEP_SIGN_CERT` and `WINSWEEP_CERT_PASSWORD` to sign with a trusted certificate.
+
+Other release files in `dist`:
+
+- `WinSweep-Portable-1.0.0.zip`: extract the folder and run the signed `WinSweep.exe`. No install is needed. Keep the `rules` folder beside the exe.
+- `WinSweep-Setup-1.0.0.exe`: per-user installer (no administrator rights needed). It installs to `%LOCALAPPDATA%\Programs\WinSweep` and adds Start Menu and optional desktop shortcuts. Uninstalling keeps your rules, backups and logs in `%LOCALAPPDATA%\WinSweep`.
+- `SHA256SUMS.txt`: SHA-256 checksums of `WinSweep.exe`, the portable ZIP and the installer. Every build rewrites this file.
+
+The portable and installed builds both keep rules, backups and logs in `%LOCALAPPDATA%\WinSweep`.
+
+1. Review the items. Use the search box, the All/Safe/Review filter, and the bulk buttons (Recommended, All, None, Flagged).
+2. Click **Clean selected**.
+3. Read the confirmation and click **Clean now**.
+
+The first run copies the bundled rules to `%LOCALAPPDATA%\WinSweep\Rules`. Backups and logs go to `%LOCALAPPDATA%\WinSweep\Backups`. The app log is `%LOCALAPPDATA%\WinSweep\Logs\app.log`.
+
+## Memory and CPU use (measured on this PC)
+
+Test PC: Windows 11, 12 logical cores, 4 local disks (211 items, 22.28 GB), published single-file build.
+
+> The memory and timing rows below were measured with the earlier 211-item rule set. With the rules added since then, the read-only scan probe on this PC finds 647 items and 44.11 GB in about 11 s; the UI memory check was not repeated.
+
+| Phase | CPU | Working set | Private bytes |
+| --- | --- | --- | --- |
+| Idle at landing page | 0.0% (0.00 CPU-s in 3 s) | 2–18 MB | 14.8 MB |
+| Full scan, peak | ~0.8 of one core (~6% of all cores) | 93.6 MB | 58.9 MB |
+| Idle after scan (results shown) | 0.0% | 7–11 MB | 25.4 MB |
+
+- Full scans: 5.9 s and 6.8 s in the UI earlier. The read-only scan probe took 6.2–6.5 s (23.8 s before parallel scanning, same PC and 211 items).
+- Scan CPU time: about 4.6 CPU-seconds for a full scan. The Gradle cache walk dropped from 19.4 s to 4.5 s in the full scan (13.7 s to 5.0 s in an isolated test).
+- Parallel work: big folder trees are split into subtrees and scanned by up to 8 worker threads. AI cache, history and driver package sizes are measured in parallel. File and folder cleanup items are deleted by up to 8 workers while the registry backup is still written first and registry, driver and DISM items stay on one thread. On a synthetic 12,000-file, 120-folder cleanup, time dropped from 5.5–6.0 s to 1.32 s.
+- Disk type detection: WinSweep reads the Windows storage seek-penalty property for each volume root (no administrator rights needed). On a solid-state disk or an unknown disk type, scans and file cleanup keep the parallel worker counts above. On a spinning hard disk (HDD), folder scans, AI cache/history measuring, driver package measuring and file cleanup use 1 worker at a time. This avoids disk head movement between parallel readers. On the test PC, detection reports `C:` and `D:` as SSD and `E:` and `F:` as HDD.
+- Drive coverage: WinSweep lists all ready fixed local disks and checks them all by default. It refreshes the disk list before each scan, keeps the check state of known disks, checks newly connected disks, and shows a warning if a selected disk is not available. A scan examines every checked disk and skips unchecked disks. Extra checked disks get the per-drive root leftovers (Windows.old, upgrade leftovers, Windows temp, update and driver logs, minidumps, memory dump, Recycle Bin) and installers in `Downloads` and `Installers`. Registry, driver package and DISM scans run only when the Windows system disk is checked.
+- Parallel scan works best on SSDs. On a slow HDD, the scan may gain less because of disk head movement.
+- Windows trims or grows these numbers over time. The first scan after a long idle can be slower because the disk cache is cold.
+
+Practical reductions in this build:
+
+- The folder walker does not build a full path string for every folder when no claimed-folder check or depth limit applies. It reads the last-write time only for age-gated rules.
+- AI app matching builds keyword patterns once per scan.
+- The Backups and Rules pages load on first use. The results panel is created after the first scan.
+- After startup, after a scan or cleanup, and after a page loads for the first time, WinSweep waits 1.2 s and trims memory on a background thread. It runs an aggressive compacting garbage collection (`GCCollectionMode.Aggressive` with large-object-heap compaction) to decommit the scan heap, then calls `EmptyWorkingSet`. The trim takes 18–20 ms and does not run on the UI thread.
+- Why private memory was near 99 MB after a scan: the results view, report and item lists keep only about 1.3 MB of live managed memory. The larger parts were the committed garbage-collector heap left by the scan (~32 MB, with only ~1.4 MB live after collection) and the compressed single-file bundle (~55 MB at idle).
+- The published `WinSweep.exe` is not compressed (`EnableCompressionInSingleFile=false`). Compressed single-file bundles load managed assemblies into private memory; without compression, the idle baseline drops to ~15 MB and private bytes after a scan drop to ~25 MB. `WinSweep.exe` is about 114 MB instead of 53 MB. Keep this flag unchanged in every release build.
+- Extra worker thread stacks stay alive for a short time after a scan. Private bytes can read ~34 MB right after repeated scans and fall to ~17 MB when those threads retire. A UI Automation client attached to the window adds native memory (about 25 MB in the check below).
+- UI checks: during scan completion and trim, UI-thread message pings had a maximum latency of 51.6 ms, and 1 of about 200 pings took more than 20 ms. Earlier checks measured page switches at 14–72 ms and result scrolling paint at 1.4–7.9 ms per step.
+- Accessibility: the results grid exposes only the rows that are visible in the viewport (about 15 rows) and their cells in the UI Automation tree, with the item name as the row name. The built-in grid tree exposed every row and cell (about 4,000 elements for 650 items). On a 650-item synthetic report, reading the grid descendants dropped from about 1 s to 22–52 ms, and a UIA search by item name dropped from 4,008 ms (no match) to 12 ms. GridPattern and TablePattern still give direct access to every row and cell, and the tree follows scrolling and search filters.
+
+## Administrator rights
+
+WinSweep starts in standard mode (`asInvoker`). The amber banner and the sidebar footer offer **Restart as administrator** (Windows UAC).
+
+- In standard mode, items that need administrator rights are not selected by **Recommended**. You can still select them, but the app shows a notice and does not clean them until you restart as administrator.
+- System files, Windows Update leftovers, driver packages, DISM cleanup and all-user (HKLM) registry keys need administrator rights.
+
+## Safety rules
+
+- **File deletion is permanent.** Files do not go to the Recycle Bin. Locked or in-use files are skipped.
+- **Age gates protect new files.** Rules such as Windows temp, app temp and logs skip files newer than the rule's `MinAgeHours`.
+- **Default selection is conservative.** Only Safe rules with `DefaultOn=true` are selected. History, models, drivers, installers and DISM are opt-in.
+- **Sign-in, license and key data is opt-in.** Saved passwords, cookies, browser sign-in keys, site storage, browsing history, SSH/GPG keys, Windows credentials and Crypto keys, AI CLI auth tokens, JetBrains license files, Adobe licensing data and Windows activation tokens are in the `Sign-in, License & Keys` category. Every rule in this category is `Caution`, `DefaultOn=false`, and is never selected by default. **Recommended** and **Flagged** do not select these items. To scan and delete them, the user must tick them by hand or use **All**. The default-selection check is enforced in code for this category, not only in the rule file. SSH keys, Windows credentials and Crypto keys can still be needed by other apps and encrypted files; remove them only when you plan to sign in or activate again.
+- **Registry backup first.** Before any selected registry item is changed, WinSweep exports every selected key and its subkeys to one `.reg` file in `Backups`. If a key cannot be backed up, WinSweep does not change it. Keys are removed only after the backup succeeds.
+- **Restore a registry backup:** open the **Backups & logs** page, click **Open backup folder**, double-click the `.reg` file, and confirm the import. The file is a standard Registry Editor version 5 export and can also be imported with `reg import`.
+- **Drivers:** WinSweep calls `pnputil /delete-driver oemNN.inf` without `/force` or `/uninstall`, so packages in use are not forced out. Only older duplicate copies of the same original INF are offered.
+- **DISM is opt-in.** The component cleanup rule runs `DISM /Online /Cleanup-Image /StartComponentCleanup` and claims no byte count.
+- **Cleanup logs.** Every cleanup writes a JSON manifest to `Backups`. It lists each item, bytes freed, files deleted, skipped files and errors.
+- **Uninstalled app leftovers need review.** Leftover rules are `Review` or `Caution` with `DefaultOn=false`. The scanner matches folder and key names against installed-app names, publishers, install locations and compact name forms. It skips Windows folders, shared components, hardware vendors, common runtimes, developer tools and any folder that overlaps a `Sign-in, License & Keys` rule. The scanner also refuses to run a leftover rule that is selected by default. A wrong match can still happen (for example, a portable app or a Store app with no classic uninstall entry), so check each item before you select it.
+- **Kept out on purpose.** WinSweep does not remove Windows Installer cache files (`%WINDIR%\Installer\*.msi` and `*.msp`), shared DLL registration, service keys, startup approval keys, file associations or live Windows Search and event-log databases. Cleaner apps list some of these, but Microsoft marks them as needed for repair, uninstall or system stability.
+
+## Rule database
+
+The rule database is a set of flat text files. The app loads rules on every scan. Use **Rule database** in the app to view the rules, open the rules folder, or click **Restore defaults** to overwrite your edited files with the bundled rules.
+
+> **After an app update:** WinSweep copies bundled rule files into `%LOCALAPPDATA%\WinSweep\Rules` only when a file is missing. It does not overwrite your existing copies. To get new or changed bundled rules after an update, open **Rule database** and click **Restore defaults**, or copy the files from the bundled `rules` folder.
+
+Rules are TSV (tab-separated values) with a header row; lines starting with `#` and blank lines are ignored. A malformed row is skipped with a warning; the rest still load.
+
+### `cleanup-rules.tsv`
+
+| Column | Meaning |
+| --- | --- |
+| `Id` | Unique rule id. |
+| `Category` | Group shown in results. Known categories group together. |
+| `Name` | Item name shown to the user. |
+| `Type` | `Directory`, `Files`, `AiCache`, `AiHistory`, `Drivers`, `Installers`, `Dism` or `Leftovers`. |
+| `Target` | `;`-separated paths. Supports `*` and `?` wildcards per segment and `%ENV%` variables. |
+| `Risk` | `Safe`, `Review` or `Caution`. |
+| `DefaultOn` | `true` or `false`. Selected after a scan only when the rule is `Safe`, `DefaultOn=true`, and the category is not `Sign-in, License & Keys`. |
+| `MinAgeHours` | Skip files modified more recently than this many hours. `0` = no limit. |
+| `DeleteRoot` | `true` removes the target folder itself; `false` removes only its contents. |
+| `MaxDepth` | Folder depth limit for directory rules. `0` = no limit. |
+| `Description` | Tooltip text. |
+
+Rule order matters: earlier rules claim folders, and later rules skip folders already claimed. That prevents double counting and prevents a broad rule from removing a folder kept by an earlier rule. `AiCache`, `AiHistory`, `Drivers`, `Installers`, `Dism` and `Leftovers` are scanner actions and ignore `Target` paths.
+
+Deep-clean additions based on CCleaner, BleachBit, PrivaZer, Wise Disk Cleaner, Glary Utilities and Windows Disk Cleanup targets: legacy Internet cache (`INetCache`, IE icon cache, system profile `INetCache`), Downloaded Program Files, Prefetch `.pf` files (7-day age gate), font cache, Windows Defender scan history (not quarantine or definitions), SetupAPI logs (7-day age gate), old `SoftwareDistribution.old`/`.bak` and `$NtUninstallKB*` folders, Recent `.lnk` shortcuts, automatic and custom jump lists, Recycle Bin, elevated diagnostics logs, OneDrive logs, update `DataStore\Logs`, and NVIDIA `NV_Cache` in Local and ProgramData.
+
+Bundled safe rules cover browser caches for Chrome, Edge, Brave, Vivaldi, Opera (Stable and GX) and Firefox; WebView2 caches in WebView2 app folders (Edge, Teams, OneDrive, Olk, CCleaner, Sift and others); Electron partition and service-worker caches; Microsoft Copilot caches; Microsoft Office caches and web add-in cache (`Wef`); Spotify Store caches; Steam web-view caches; Zoom emoji cache; JDownloader temp/update files; Notepad++ logs; AnyDesk cache; AI CLI logs and caches; generic `*-updater` pending files and installers (24 h age gate); generic app `.log` files (24 h age gate); and app crash folders. History, developer caches and sign-in data remain opt-in.
+
+**`Sign-in, License & Keys` rules:** Browser account files (`Local State`, `Login Data`, `Login Data For Account`, `Cookies`, `Web Data`, `Extension Cookies`), Chromium and Firefox browsing history, Chromium `Local Storage`/`Session Storage`/`IndexedDB`, Firefox `logins.json`/`key4.db`/`cert9.db`/`cookies.sqlite`/`formhistory.sqlite`/`places.sqlite`/`storage`, AI CLI auth files (`auth.json`, `mcp-auth.json`), `%USERPROFILE%\.ssh`, `%APPDATA%\gnupg`, Windows Credentials/Vault/Protect/Crypto folders, JetBrains `.key` files, Adobe `SLStore`/`AdobeGCClient`, and Windows activation `tokens.dat`. All are `Caution`, `DefaultOn=false`. They appear in scan results only when selected by hand or with **All**. Rules in this category are never selected by **Recommended** or **Flagged**, even if the rule risk or `DefaultOn` value is edited.
+
+### `registry-rules.tsv`
+
+Columns: `Id`, `Category`, `Name`, `Type`, `Path`, `Risk`, `DefaultOn`, `ProtectedValues`, `Description`.
+
+- `Type`: `Key` (key and all subkeys), `Values` (all values except `ProtectedValues`, comma-separated), `StaleAppPaths`, `OrphanUninstall`, `StaleMuiCache` or `OrphanSoftware`.
+- `Path`: hive plus subkey, for example `HKCU\Software\...` or `HKLM\SOFTWARE\...`. Only `HKCU`/`HKLM` (64-bit view) are supported.
+- `OrphanUninstall` never touches MSI entries. `StaleMuiCache` only removes names whose executable no longer exists. It handles both modern `.FriendlyAppName` values and legacy `MUICache` values whose name is an executable path.
+- `OrphanSoftware` lists direct child keys of `Path` (for example `HKCU\Software`) that do not match any installed app, publisher or protected Windows/hardware key. It is used by `orphan-software-hkcu`, `orphan-software-hklm` and `orphan-software-hklm32` in the `Uninstalled App Leftovers` category. All are `Caution`, `DefaultOn=false`, and the registry backup is written before removal.
+- Added opt-in history rules: `legacy-muicache`, `user-assist` (UserAssist usage history), `last-visited-legacy`, `map-network-drive-mru`, `rdp-default-mru` and `rdp-servers` (Remote Desktop history and user hints; passwords are not stored there).
+- A registry rule is selected by default only when it is `Safe` and `DefaultOn=true`; the bundled safe default is `muicache-stale`.
+
+**`Uninstalled App Leftovers` path rules:** `uninstalled-app-data` scans direct child folders of `%APPDATA%`, `%LOCALAPPDATA%` and `%LOCALAPPDATA%\Programs` (`Review`, off by default). `uninstalled-app-data-programdata` scans `%PROGRAMDATA%` and `uninstalled-program-files` scans `%PROGRAMFILES%` and `%PROGRAMFILES(X86)%` (`Caution`, off by default, need administrator rights). The scanner only reports folders that it does not match to an installed app; it never labels the whole AppData or Program Files root. Each leftover item shows the folder size and is removed with its folder contents when selected.
+
+### `installer-aliases.tsv`
+
+Columns: `FileAlias` (a word or prefix in an installer file name) and `InstalledName` (the name shown in Installed Apps). Aliases help match installers whose file names differ from the product name.
+
+### `ai-keywords.txt`
+
+One directory-name keyword per line. Any folder under `%APPDATA%`, `%LOCALAPPDATA%` or `%LOCALAPPDATA%\Packages` whose name contains a keyword is checked for caches, logs and history. Add a keyword line to cover a new AI app. Bundled keywords include Antigravity and Freebuff. AI cache discovery also finds `DawnCache`, `DawnWebGPUCache`, `GPUPersistentCache` and `compile-cache`.
+
+## Build and test
+
+Requirements: Windows 11 and the .NET 11 SDK.
+
+```powershell
+dotnet build WinSweep.sln -c Release --nologo
+dotnet run --project tests/WinSweep.SelfTest/WinSweep.SelfTest.csproj -c Release --nologo
+```
+
+The self-test runner checks rule loading, disk worker limits, drive selection and coverage, installer matching, uninstalled-app leftover matching and cleanup, legacy MuiCache and orphan software key scanning, path scan and cleanup, driver output parsing, registry scanning, registry backup and restore through `reg import`, and the backup-failure gate. It uses temporary files and a temporary `HKCU\Software` key and removes them after the checks.
+
+To check scan results without the UI (read-only, no files or registry keys changed):
+
+```powershell
+tests\WinSweep.SelfTest\bin\Release\net11.0-windows\WinSweep.SelfTest.exe --scan
+```
+
+To build the app, portable ZIP and installer together, run one script:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-release.ps1
+```
+
+This is the standard build for every change and release. The script builds Release, runs the self-tests, publishes the self-contained single-file app, signs `dist\WinSweep.exe`, builds the portable ZIP and the installer from that signed exe, signs the installer, and writes `dist\WinSweep.exe` with `dist\rules`, `dist\WinSweep-Portable-<version>.zip`, `dist\WinSweep-Setup-<version>.exe`, and `dist\SHA256SUMS.txt` (SHA-256 checksums of the three release files, written after both signing steps). It needs the .NET 11 SDK and Inno Setup 6. It always uses the same publish flags: `-c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false -p:DebugType=none`. Keep the `rules` folder beside `WinSweep.exe`.
+
+The version comes from `src\WinSweep.App\WinSweep.App.csproj` and must match `AppPaths.VersionLabel`. See `AGENTS.md` for the full build and release rules.
+
+Signing: `scripts\sign.ps1` signs `dist\WinSweep.exe` and the installer with the same certificate, using `signtool.exe` if it is installed, or PowerShell `Set-AuthenticodeSignature` (no timestamp) if not. By default it uses the local self-signed certificate `signing\winsweep-codesign.pfx` (password `winsweep-local`), made by `scripts\new-codesign-cert.ps1`. Put a trusted `.pfx` path in `WINSWEEP_SIGN_CERT` and its password in `WINSWEEP_CERT_PASSWORD` to sign with a trusted certificate. A missing certificate stops the build.
+
+## Project layout
+
+- `src/WinSweep.Core` — scanning, cleaning, registry backup, rule loader, models.
+- `src/WinSweep.App` — WinForms UI, theme, dialogs, views, icon and manifest.
+- `tests/WinSweep.SelfTest` — core self-test runner and read-only scan probe.
+- `rules` — bundled flat-file rule database.
+- `installer` — Inno Setup 6 installer script.
+- `scripts` — release build script (`build-release.ps1`), signing script (`sign.ps1`) and local certificate script (`new-codesign-cert.ps1`).
+- `signing` — local self-signed code-signing certificate `winsweep-codesign.pfx` (not for public releases).
+- `dist` — release files: direct-run app, portable ZIP, installer and SHA-256 checksum file.
+- `AGENTS.md` — rules for coding agents, including the fixed build contract.

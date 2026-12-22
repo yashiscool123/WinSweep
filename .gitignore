@@ -1,0 +1,13 @@
+# Build outputs and staging
+bin/
+obj/
+build/
+dist/
+
+# Local code-signing certificate (never commit)
+signing/
+
+# IDE and tooling
+.vs/
+.freebuff/
+*.user
