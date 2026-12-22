@@ -6,7 +6,7 @@ public static class AppPaths
 {
     public const string ProductName = "WinSweep";
     public const string DisplayName = "WinSweep AI Cleaner";
-    public const string VersionLabel = "1.0.0";
+    public const string VersionLabel = "1.1.0";
 
     public static string LocalAppData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     public static string RoamingAppData => Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);

@@ -208,7 +208,7 @@ scripts\new-codesign-cert.ps1  makes the local self-signed signing certificate
   keeps `bin`, `obj`, `build`, `dist` and `signing` (the local `.pfx`) out of Git.
 - Do not delete or change existing user backups, rules or app data outside a controlled test.
 
-## 9. Known limits (v1.0.0)
+## 9. Known limits (v1.1.0)
 
 - Tested in standard mode with synthetic fixtures and UIA checks. Admin mode is not covered by
   automated UI tests; test it by hand when admin-mode code changes.
@@ -217,5 +217,5 @@ scripts\new-codesign-cert.ps1  makes the local self-signed signing certificate
 - The installer is per-user (`PrivilegesRequired=lowest`) and installs under
   `%LOCALAPPDATA%\Programs\WinSweep`; it does not install a service or machine-wide registry keys.
 - Portable and installed builds both use `%LOCALAPPDATA%\WinSweep` for rules, backups and logs.
-- Version `1.0.0` lives in `WinSweep.App.csproj` (`Version`), `FileVersion` and
+- Version `1.1.0` lives in `WinSweep.App.csproj` (`Version`), `FileVersion` and
   `AppPaths.VersionLabel`; the release script rejects a mismatch.

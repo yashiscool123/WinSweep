@@ -22,8 +22,8 @@ The prebuilt app is in `dist\WinSweep.exe` (self-contained, single file). Start 
 
 Other release files in `dist`:
 
-- `WinSweep-Portable-1.0.0.zip`: extract the folder and run the signed `WinSweep.exe`. No install is needed. Keep the `rules` folder beside the exe.
-- `WinSweep-Setup-1.0.0.exe`: per-user installer (no administrator rights needed). It installs to `%LOCALAPPDATA%\Programs\WinSweep` and adds Start Menu and optional desktop shortcuts. Uninstalling keeps your rules, backups and logs in `%LOCALAPPDATA%\WinSweep`.
+- `WinSweep-Portable-1.1.0.zip`: extract the folder and run the signed `WinSweep.exe`. No install is needed. Keep the `rules` folder beside the exe.
+- `WinSweep-Setup-1.1.0.exe`: per-user installer (no administrator rights needed). It installs to `%LOCALAPPDATA%\Programs\WinSweep` and adds Start Menu and optional desktop shortcuts. Uninstalling keeps your rules, backups and logs in `%LOCALAPPDATA%\WinSweep`.
 - `SHA256SUMS.txt`: SHA-256 checksums of `WinSweep.exe`, the portable ZIP and the installer. Every build rewrites this file.
 
 The portable and installed builds both keep rules, backups and logs in `%LOCALAPPDATA%\WinSweep`.
