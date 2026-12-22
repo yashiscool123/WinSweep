@@ -7,12 +7,12 @@ const WEBSITE = "https://winsweep.vercel.app";
 
 // Fallback if GitHub is not reachable. Keep in sync with website/update.json.
 const FALLBACK = {
-  version: "1.2.0",
+  version: "1.2.1",
   publishedAt: "2026-12-22T00:00:00Z",
-  notes: "WinSweep AI Cleaner v1.2.0: website, automatic updates, visible version and About page.",
+  notes: "WinSweep AI Cleaner v1.2.1 update test release.",
   releasePageUrl: `https://github.com/${REPO}/releases/latest`,
-  installerUrl: `https://github.com/${REPO}/releases/latest/download/WinSweep-Setup-1.2.0.exe`,
-  portableUrl: `https://github.com/${REPO}/releases/latest/download/WinSweep-Portable-1.2.0.zip`,
+  installerUrl: `https://github.com/${REPO}/releases/latest/download/WinSweep-Setup-1.2.1.exe`,
+  portableUrl: `https://github.com/${REPO}/releases/latest/download/WinSweep-Portable-1.2.1.zip`,
   checksumsUrl: `https://github.com/${REPO}/releases/latest/download/SHA256SUMS.txt`,
   installerSha256: null,
   installerSize: null,

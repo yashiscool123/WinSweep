@@ -6,7 +6,7 @@ public static class AppPaths
 {
     public const string ProductName = "WinSweep";
     public const string DisplayName = "WinSweep AI Cleaner";
-    public const string VersionLabel = "1.2.0";
+    public const string VersionLabel = "1.2.1";
     public const string WebsiteUrl = "https://winsweep.vercel.app";
     public const string UpdateFeedUrl = "https://winsweep.vercel.app/api/update";
     public const string PrivacyUrl = "https://winsweep.vercel.app/privacy";
