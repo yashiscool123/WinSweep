@@ -7,12 +7,12 @@ const WEBSITE = "https://winsweep.vercel.app";
 
 // Fallback if GitHub is not reachable. Keep in sync with website/update.json.
 const FALLBACK = {
-  version: "1.3.2",
-  publishedAt: "2026-12-22T00:00:00Z",
-  notes: "WinSweep AI Cleaner v1.3.2 stops reporting Icaros keys as leftovers when a codec pack such as K-Lite is installed.",
+  version: "1.4.0",
+  publishedAt: "2026-12-24T00:00:00Z",
+  notes: "WinSweep AI Cleaner v1.4.0 adds the Scheduler: clean pre-marked items when the PC is idle or on a schedule, keep WinSweep in the tray, and an optional Windows service.",
   releasePageUrl: `https://github.com/${REPO}/releases/latest`,
-  installerUrl: `https://github.com/${REPO}/releases/latest/download/WinSweep-Setup-1.3.2.exe`,
-  portableUrl: `https://github.com/${REPO}/releases/latest/download/WinSweep-Portable-1.3.2.zip`,
+  installerUrl: `https://github.com/${REPO}/releases/latest/download/WinSweep-Setup-1.4.0.exe`,
+  portableUrl: `https://github.com/${REPO}/releases/latest/download/WinSweep-Portable-1.4.0.zip`,
   checksumsUrl: `https://github.com/${REPO}/releases/latest/download/SHA256SUMS.txt`,
   installerSha256: null,
   installerSize: null,

@@ -31,7 +31,7 @@
     <div class="wrap">
       <p class="kicker">Legal</p>
       <h1>Privacy Policy</h1>
-      <p class="updated">Effective date: December 22, 2026 · Applies to the WinSweep AI Cleaner app and https://winsweep.vercel.app</p>
+      <p class="updated">Effective date: December 24, 2026 · Applies to the WinSweep AI Cleaner app and https://winsweep.vercel.app</p>
 
       <div class="box">
         <p style="margin:0;color:var(--text)"><strong>Short version:</strong> WinSweep does not collect telemetry, analytics or personal data. The app stores its rules, backups and logs only on your PC. The website sets no cookies and runs no analytics. The app makes one kind of network request: an update check to this website.</p>
@@ -58,7 +58,10 @@
         <li><code>Logs</code>: the local app log (<code>app.log</code>).</li>
         <li><code>Updates</code>: downloaded update installers, if auto-update runs.</li>
         <li><code>settings.json</code>: app settings such as the auto-update choice.</li>
+        <li><code>scheduler.json</code>, <code>service-state.json</code> and <code>service-pending.json</code>: scheduler options, the last scheduled run result and the temporary service install request.</li>
       </ul>
+      <p>If you turn on the optional Windows service from the Scheduler page, Windows stores a small pointer file at <code>C:\ProgramData\WinSweep\service.json</code>. It holds the path of your WinSweep data folder and your user folder so the service can run scheduled cleanup for your account. It holds no passwords, keys or scan results. The service keeps a plain text log at <code>C:\ProgramData\WinSweep\service.log</code>. Uninstalling the app keeps these files; remove the service from the Scheduler page first, then delete the folder by hand if you want.</p>
+      <p>The scheduler and the service make no network requests. They clean only the pre-marked entries and write their results to the local files listed above.</p>
       <p>This data stays on your PC. It is not uploaded to us or to anyone else. You can delete it at any time by removing the <code>%LOCALAPPDATA%\WinSweep</code> folder. Uninstalling the app keeps this folder on purpose so your rules, backups and logs are not lost.</p>
 
       <h2>4. Update check and auto-update</h2>

@@ -3,6 +3,7 @@ using WinSweep.Core.Cleaning;
 using WinSweep.Core.Models;
 using WinSweep.Core.Rules;
 using WinSweep.Core.Scanning;
+using WinSweep.Core.Scheduling;
 using WinSweep.Core.Updates;
 using WinSweep.Core.Utilities;
 
@@ -37,6 +38,9 @@ internal static class Program
         Run("Registry value cleanup", TestRegistryValueCleanup);
         Run("Registry backup failure gate", TestRegistryBackupGate);
         Run("Update manifest, version compare and checksum", TestUpdates);
+        Run("Scheduler settings and policy", TestSchedulerPolicy);
+        Run("Scheduler selection and run", TestSchedulerRun);
+        Run("Service pointer and service tick", TestServiceScheduler);
 
         Console.WriteLine();
         Console.WriteLine($"Passed: {_passed}  Failed: {_failed}");
@@ -1023,6 +1027,242 @@ internal static class Program
             Check(!loaded.AutoUpdate && loaded.LastNotifiedVersion == "1.2.0", "update settings round-trip");
             File.WriteAllText(settingsPath, "{not json");
             Check(UpdateSettingsStore.Load(settingsPath).AutoUpdate, "broken settings file falls back to auto-update on");
+        }
+        finally { SafeDelete(root); }
+    }
+
+    private static SchedulerSettings NewSchedulerSettings() => new()
+    {
+        Enabled = true,
+        Trigger = SchedulerTrigger.Interval,
+        IntervalMinutes = 60,
+        IdleMinutes = 15,
+        EnabledAtUtc = new DateTime(2026, 1, 1, 10, 0, 0, DateTimeKind.Utc)
+    };
+
+    private static void TestSchedulerPolicy()
+    {
+        var root = NewTempDir("schedsettings");
+        try
+        {
+            var file = Path.Combine(root, "scheduler.json");
+            var defaults = SchedulerSettingsStore.Load(file);
+            Check(!defaults.Enabled, "scheduler is off by default");
+            Check(defaults.IntervalMinutes == 60 && defaults.IdleMinutes == 15, "default interval and idle values");
+            Check(!defaults.RunOnBattery && !defaults.RunInBackground && !defaults.StartWithWindows && !defaults.UseWindowsService, "scheduler extras are off by default");
+
+            var saved = new SchedulerSettings
+            {
+                Enabled = true, Trigger = SchedulerTrigger.Both, IntervalMinutes = 120, IdleMinutes = 30,
+                RunOnBattery = true, RunInBackground = true, StartWithWindows = true, UseWindowsService = true,
+                EnabledAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), LastResult = "Cleaned 2 items"
+            };
+            SchedulerSettingsStore.Save(saved, file);
+            var loaded = SchedulerSettingsStore.Load(file);
+            Check(loaded.Enabled && loaded.Trigger == SchedulerTrigger.Both, "scheduler trigger round-trip");
+            Check(loaded.IntervalMinutes == 120 && loaded.IdleMinutes == 30, "scheduler interval round-trip");
+            Check(loaded.RunOnBattery && loaded.RunInBackground && loaded.StartWithWindows && loaded.UseWindowsService, "scheduler options round-trip");
+            Check(loaded.LastResult == "Cleaned 2 items", "scheduler last result round-trip");
+
+            var clamped = new SchedulerSettings { IntervalMinutes = 1, IdleMinutes = 0 }.Normalize();
+            Check(clamped.IntervalMinutes == SchedulerSettings.MinIntervalMinutes, "short interval is clamped up");
+            Check(clamped.IdleMinutes == SchedulerSettings.MinIdleMinutes, "short idle time is clamped up");
+            Check(new SchedulerSettings { IntervalMinutes = 99999, IdleMinutes = 99999 }.Normalize() is { IntervalMinutes: SchedulerSettings.MaxIntervalMinutes, IdleMinutes: SchedulerSettings.MaxIdleMinutes }, "long values are clamped down");
+
+            File.WriteAllText(file, "{not json");
+            var broken = SchedulerSettingsStore.Load(file);
+            Check(!broken.Enabled, "broken scheduler file falls back to off");
+
+            var t0 = new DateTime(2026, 1, 1, 10, 0, 0, DateTimeKind.Utc);
+            var interval = NewSchedulerSettings();
+            Check(!SchedulerPolicy.IsDue(interval, t0.AddMinutes(59), TimeSpan.Zero, false, null), "interval is not due before the repeat time");
+            Check(SchedulerPolicy.IsDue(interval, t0.AddMinutes(60), TimeSpan.Zero, false, null), "interval is due after the repeat time");
+            Check(!SchedulerPolicy.IsDue(interval, t0.AddMinutes(120), TimeSpan.Zero, true, null), "battery blocks a run by default");
+            interval.RunOnBattery = true;
+            Check(SchedulerPolicy.IsDue(interval, t0.AddMinutes(120), TimeSpan.Zero, true, null), "battery allows a run when opted in");
+            interval.Enabled = false;
+            Check(!SchedulerPolicy.IsDue(interval, t0.AddDays(1), TimeSpan.FromDays(1), false, null), "disabled scheduler is never due");
+
+            var idle = NewSchedulerSettings();
+            idle.Trigger = SchedulerTrigger.Idle;
+            Check(SchedulerPolicy.IsDue(idle, t0.AddMinutes(5), TimeSpan.FromMinutes(15), false, null), "idle run is due after the idle time");
+            Check(!SchedulerPolicy.IsDue(idle, t0.AddMinutes(5), TimeSpan.FromMinutes(10), false, null), "idle run waits for the idle time");
+            Check(!SchedulerPolicy.IsDue(idle, t0.AddMinutes(30), TimeSpan.FromMinutes(20), false, t0), "idle run waits the repeat interval after a run");
+            Check(SchedulerPolicy.IsDue(idle, t0.AddMinutes(60), TimeSpan.FromMinutes(20), false, t0), "idle run is due again after the repeat interval");
+            idle.Trigger = SchedulerTrigger.Both;
+            Check(SchedulerPolicy.IsDue(idle, t0.AddMinutes(60), TimeSpan.Zero, false, null), "either trigger runs on the interval even when active");
+            idle.Trigger = SchedulerTrigger.Idle;
+            idle.LastRunUtc = t0.AddMinutes(55);
+            Check(!SchedulerPolicy.IsDue(idle, t0.AddMinutes(60), TimeSpan.FromMinutes(30), false, null), "saved last run is used when no run time is passed");
+
+            Check(StartupRegistration.BuildCommand(@"C:\Apps\WinSweep.exe") == "\"C:\\Apps\\WinSweep.exe\" --background", "sign-in command runs the app in the background");
+        }
+        finally { SafeDelete(root); }
+    }
+
+    private static CleanItem SchedItem(string name, string category, RiskLevel risk, bool defaultSelected, bool needsAdmin = false,
+        ItemKind kind = ItemKind.DirectoryContents, bool selected = false) => new()
+    {
+        Id = name, RuleId = "r-" + name, Name = name, Category = category, Risk = risk, DefaultSelected = defaultSelected,
+        Selected = selected, NeedsAdmin = needsAdmin, Kind = kind, Bytes = 100
+    };
+
+    private static void TestSchedulerRun()
+    {
+        var items = new List<CleanItem>
+        {
+            SchedItem("safe-file", Categories.AiCache, RiskLevel.Safe, true),
+            SchedItem("safe-reg", Categories.Registry, RiskLevel.Safe, true, kind: ItemKind.RegistryKey),
+            SchedItem("sensitive", Categories.Sensitive, RiskLevel.Safe, true),
+            SchedItem("leftover", Categories.Leftovers, RiskLevel.Safe, true),
+            SchedItem("history", Categories.AiHistory, RiskLevel.Safe, true),
+            SchedItem("caution", Categories.WindowsUpdate, RiskLevel.Caution, true),
+            SchedItem("opt-in", Categories.WindowsTemp, RiskLevel.Safe, false),
+            SchedItem("admin-item", Categories.WindowsTemp, RiskLevel.Safe, true, needsAdmin: true),
+            SchedItem("dism", Categories.WindowsUpdate, RiskLevel.Safe, true, kind: ItemKind.Dism)
+        };
+        var standard = SchedulerPolicy.SelectItems(items, isAdmin: false, includeRegistry: true);
+        Check(standard.Count == 2 && standard.Any(i => i.Name == "safe-file") && standard.Any(i => i.Name == "safe-reg"), $"standard scheduler selects only pre-marked safe items, got {standard.Count}");
+        Check(standard.All(i => i.Name != "admin-item" && i.Name != "sensitive" && i.Name != "leftover" && i.Name != "history" && i.Name != "opt-in" && i.Name != "caution" && i.Name != "dism"), "standard scheduler skips admin, sensitive, leftover, history, opt-in, caution and DISM items");
+        var fileCopy = standard.First(i => i.Name == "safe-file");
+        Check(fileCopy.Selected && !items[0].Selected, "scheduler marks its copy selected and keeps the scan item unchanged");
+        var admin = SchedulerPolicy.SelectItems(items, isAdmin: true, includeRegistry: true);
+        Check(admin.Count == 3 && admin.Any(i => i.Name == "safe-reg") && admin.Any(i => i.Name == "admin-item"), $"admin scheduler adds pre-marked registry and admin items, got {admin.Count}");
+        var service = SchedulerPolicy.SelectItems(items, isAdmin: true, includeRegistry: false);
+        Check(service.Count == 2 && service.All(i => i.Kind is not (ItemKind.RegistryKey or ItemKind.RegistryValues)), "service scheduler skips registry items");
+        Check(service.All(i => !Categories.IsSensitive(i.Category) && i.Category != Categories.Leftovers && i.Kind != ItemKind.Dism), "scheduler never selects sensitive, leftover or DISM items");
+
+        var root = NewTempDir("schedrun");
+        try
+        {
+            var rulesDir = Path.Combine(root, "rules");
+            Directory.CreateDirectory(rulesDir);
+            var cache = Path.Combine(root, "cache");
+            var keep = Path.Combine(root, "keep");
+            var secret = Path.Combine(root, "secret");
+            Directory.CreateDirectory(cache);
+            Directory.CreateDirectory(keep);
+            Directory.CreateDirectory(secret);
+            File.WriteAllBytes(Path.Combine(cache, "a.bin"), new byte[2048]);
+            File.WriteAllBytes(Path.Combine(keep, "b.bin"), new byte[1024]);
+            File.WriteAllBytes(Path.Combine(secret, "c.bin"), new byte[512]);
+            var tsv =
+                "Id\tCategory\tName\tType\tTarget\tRisk\tDefaultOn\tMinAgeHours\tDeleteRoot\tMaxDepth\tDescription\n" +
+                $"sched-safe\t{Categories.AiCache}\tScheduler safe cache\tDirectory\t{cache}\tSafe\ttrue\t0\tfalse\t0\tFixture\n" +
+                $"sched-optin\t{Categories.WindowsTemp}\tScheduler opt-in\tDirectory\t{keep}\tSafe\tfalse\t0\tfalse\t0\tFixture\n" +
+                $"sched-sensitive\t{Categories.Sensitive}\tScheduler sensitive\tDirectory\t{secret}\tSafe\ttrue\t0\tfalse\t0\tFixture\n";
+            File.WriteAllText(Path.Combine(rulesDir, "cleanup-rules.tsv"), tsv);
+            var drive = PathUtil.Normalize(Path.GetPathRoot(root)!);
+            var backups = Path.Combine(root, "backups");
+
+            var result = SchedulerRunner.RunOnce(rulesDir, backups, new[] { drive }, isAdmin: false, includeRegistry: false, CancellationToken.None);
+            Check(result.Success, "scheduled run succeeds: " + result.Summary);
+            Check(result.SelectedItems == 1 && result.ItemsCleaned == 1, $"scheduled run cleans one pre-marked item, got selected {result.SelectedItems}, cleaned {result.ItemsCleaned}");
+            Check(!File.Exists(Path.Combine(cache, "a.bin")), "pre-marked cache file was cleaned");
+            Check(File.Exists(Path.Combine(keep, "b.bin")), "off-by-default item was not cleaned");
+            Check(File.Exists(Path.Combine(secret, "c.bin")), "sign-in, license and key item was not cleaned");
+            Check(result.Summary.StartsWith("Cleaned 1 item", StringComparison.Ordinal), "scheduler summary is clear: " + result.Summary);
+            Check(result.BytesFreed == 2048, $"scheduler reports freed bytes, got {result.BytesFreed}");
+        }
+        finally { SafeDelete(root); }
+    }
+
+    private static void TestServiceScheduler()
+    {
+        var root = NewTempDir("svcsched");
+        try
+        {
+            Check(!new ServicePointer().IsValid(), "empty service pointer is not valid");
+            var pointerFile = Path.Combine(root, "service.json");
+            var dataDir = Path.Combine(root, "data");
+            var local = Path.Combine(root, "local");
+            var roaming = Path.Combine(root, "roaming");
+            var profile = Path.Combine(root, "profile");
+            Directory.CreateDirectory(dataDir);
+            Directory.CreateDirectory(local);
+            Directory.CreateDirectory(roaming);
+            Directory.CreateDirectory(profile);
+            var exeDir = Path.Combine(root, "app");
+            Directory.CreateDirectory(exeDir);
+
+            var pointer = new ServicePointer { AppExePath = @"C:\Apps\WinSweep.exe", TargetDataDir = dataDir, TargetLocalAppData = local, TargetRoamingAppData = roaming, TargetUserProfile = profile };
+            Check(pointer.IsValid(), "full service pointer is valid");
+            ServicePointerStore.Save(pointer, pointerFile);
+            var loaded = ServicePointerStore.Load(pointerFile);
+            Check(loaded != null && loaded.IsValid() && loaded.TargetDataDir == dataDir, "service pointer round-trip");
+            Check(ServicePointerStore.Load(Path.Combine(root, "missing.json")) == null, "missing service pointer loads as null");
+            File.WriteAllText(Path.Combine(root, "bad.json"), "{broken");
+            Check(ServicePointerStore.Load(Path.Combine(root, "bad.json")) == null, "broken service pointer loads as null");
+            Check(!new ServicePointer { TargetDataDir = "relative\\dir", TargetLocalAppData = local, TargetRoamingAppData = roaming, TargetUserProfile = profile }.IsValid(), "relative service pointer paths are rejected");
+
+            var t0 = new DateTime(2026, 1, 1, 10, 0, 0, DateTimeKind.Utc);
+            var settings = NewSchedulerSettings();
+            settings.UseWindowsService = true;
+            SchedulerSettingsStore.Save(settings, Path.Combine(dataDir, "scheduler.json"));
+            Check(SchedulerService.Tick(t0.AddMinutes(30), exeDir, pointerFile, onBatteryOverride: false) == null, "service waits for the repeat interval");
+
+            settings.UseWindowsService = false;
+            SchedulerSettingsStore.Save(settings, Path.Combine(dataDir, "scheduler.json"));
+            Check(SchedulerService.Tick(t0.AddMinutes(60), exeDir, pointerFile, onBatteryOverride: false) == null, "service does nothing when the service option is off");
+            settings.UseWindowsService = true;
+            settings.Enabled = false;
+            SchedulerSettingsStore.Save(settings, Path.Combine(dataDir, "scheduler.json"));
+            Check(SchedulerService.Tick(t0.AddMinutes(60), exeDir, pointerFile, onBatteryOverride: false) == null, "service does nothing when the scheduler is off");
+
+            // Due run: synthetic rule in the service target folder, fixture inside this test folder.
+            var rulesDir = Path.Combine(dataDir, "Rules");
+            Directory.CreateDirectory(rulesDir);
+            var fixture = Path.Combine(root, "svc-cache");
+            Directory.CreateDirectory(fixture);
+            File.WriteAllBytes(Path.Combine(fixture, "d.bin"), new byte[4096]);
+            var tsv =
+                "Id\tCategory\tName\tType\tTarget\tRisk\tDefaultOn\tMinAgeHours\tDeleteRoot\tMaxDepth\tDescription\n" +
+                $"svc-safe\t{Categories.AiCache}\tService safe cache\tDirectory\t{fixture}\tSafe\ttrue\t0\tfalse\t0\tFixture\n";
+            File.WriteAllText(Path.Combine(rulesDir, "cleanup-rules.tsv"), tsv);
+            settings.Enabled = true;
+            settings.LastRunUtc = null;
+            SchedulerSettingsStore.Save(settings, Path.Combine(dataDir, "scheduler.json"));
+
+            var drive = PathUtil.Normalize(Path.GetPathRoot(root)!);
+            var run = SchedulerService.Tick(t0.AddMinutes(60), exeDir, pointerFile, onBatteryOverride: false, driveRoots: new[] { drive }, isAdminOverride: false, writeServiceLog: false);
+            Check(run != null && run.Success, "service runs when due: " + (run?.Summary ?? "null"));
+            Check(run != null && run.SelectedItems == 1 && run.ItemsCleaned == 1, $"service cleans the pre-marked item, got {run?.ItemsCleaned}");
+            Check(!File.Exists(Path.Combine(fixture, "d.bin")), "service cleaned the pre-marked fixture");
+            var state = ServiceStateStore.Load(dataDir);
+            Check(state.LastRunUtc == t0.AddMinutes(60) && !string.IsNullOrWhiteSpace(state.LastResult), "service saves its last run state");
+            Check(run != null && File.Exists(Path.Combine(dataDir, "Logs", "app.log")), "service writes to the user's app log");
+            Check(SchedulerService.Tick(t0.AddMinutes(70), exeDir, pointerFile, onBatteryOverride: false, driveRoots: new[] { drive }, isAdminOverride: false, writeServiceLog: false) == null, "service does not run twice in one interval");
+            Check(AppPaths.LocalAppData == Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "user folder override is restored after the service run");
+            Check(AppPaths.UserProfile == Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "user profile override is restored after the service run");
+
+            // Protected roots must follow the service target profile, not the LocalSystem profile.
+            var realDesktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            var realDocuments = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            var targetProfile = Path.Combine(root, "target-profile");
+            var targetLocal = Path.Combine(targetProfile, "AppData", "Local");
+            var targetRoaming = Path.Combine(targetProfile, "AppData", "Roaming");
+            Directory.CreateDirectory(targetLocal);
+            Directory.CreateDirectory(targetRoaming);
+            Directory.CreateDirectory(Path.Combine(targetProfile, "Desktop"));
+            Directory.CreateDirectory(Path.Combine(targetProfile, "Documents"));
+            if (!string.IsNullOrEmpty(realDesktop)) Check(PathUtil.IsProtectedRoot(realDesktop), "current user's Desktop is protected outside a service run");
+            if (!string.IsNullOrEmpty(realDocuments)) Check(PathUtil.IsProtectedRoot(realDocuments), "current user's Documents is protected outside a service run");
+            using (AppPaths.UseUserEnvironment(targetLocal, targetRoaming, targetProfile))
+            {
+                Check(AppPaths.DesktopDir == Path.Combine(targetProfile, "Desktop"), "desktop folder follows the target profile");
+                Check(PathUtil.IsProtectedRoot(Path.Combine(targetProfile, "Desktop")), "target user's Desktop is a protected root in service mode");
+                Check(PathUtil.IsProtectedRoot(Path.Combine(targetProfile, "Documents")), "target user's Documents is a protected root in service mode");
+                Check(PathUtil.IsProtectedRoot(Path.Combine(targetProfile, "Downloads")), "target user's Downloads is a protected root in service mode");
+                Check(PathUtil.IsProtectedRoot(Path.Combine(targetProfile, "OneDrive")), "target user's OneDrive is a protected root in service mode");
+                Check(PathUtil.IsProtectedRoot(targetProfile), "target user's profile is a protected root in service mode");
+                Check(PathUtil.IsProtectedRoot(targetLocal), "target user's LocalAppData is a protected root in service mode");
+                Check(PathUtil.IsProtectedRoot(targetRoaming), "target user's RoamingAppData is a protected root in service mode");
+                Check(!PathUtil.IsProtectedRoot(Path.Combine(targetProfile, "Desktop", "Junk")), "a folder inside the target Desktop is not a protected root");
+                if (!string.IsNullOrEmpty(realDesktop) && !PathUtil.Normalize(realDesktop).Equals(PathUtil.Normalize(Path.Combine(targetProfile, "Desktop")), StringComparison.OrdinalIgnoreCase))
+                    Check(!PathUtil.IsProtectedRoot(realDesktop), "the service process profile Desktop is not treated as the target user's Desktop");
+            }
+            if (!string.IsNullOrEmpty(realDesktop)) Check(PathUtil.IsProtectedRoot(realDesktop), "current user's Desktop is protected again after the service run");
+            if (!string.IsNullOrEmpty(realDocuments)) Check(PathUtil.IsProtectedRoot(realDocuments), "current user's Documents is protected again after the service run");
         }
         finally { SafeDelete(root); }
     }

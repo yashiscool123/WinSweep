@@ -16,6 +16,7 @@ It scans local disks and reports:
 - Uninstalled app leftovers: only folders and registry keys named for known apps in the bundled `leftover-rules.tsv` knowledge base whose owner app is not installed. Shared vendor folders, updaters, runtimes, drivers, Windows components and unknown names are never reported. All leftover items are opt-in and need review.
 - Browser caches from a bundled browser database (`browser-rules.tsv`) for Chrome, Edge, Brave, Vivaldi, Opera, Firefox, Chromium, Yandex, Arc, Comet, Whale, Thorium, Waterfox, LibreWolf, Floorp, Zen, Pale Moon, Basilisk, SeaMonkey and other Chromium and Gecko browsers.
 - Unwanted Windows Registry entries: stale MuiCache names, stale App Paths, orphaned uninstall entries, opt-in MRU and usage history keys, stale program paths, stale startup items and app leftovers. Every change requires a `.reg` backup first.
+- Scheduler: opt-in background cleanup of the pre-marked entries when the PC is idle or on a schedule. Keep WinSweep in the tray, start it at sign-in, and add the optional `WinSweepScheduler` Windows service to clean while the app is closed.
 
 ## Run
 
@@ -23,15 +24,31 @@ The prebuilt app is in `dist\WinSweep.exe` (self-contained, single file). Start 
 
 Other release files in `dist`:
 
-- `WinSweep-Portable-1.3.2.zip`: extract the folder and run the signed `WinSweep.exe`. No install is needed. Keep the `rules` folder beside the exe.
-- `WinSweep-Setup-1.3.2.exe`: per-user installer (no administrator rights needed). It installs to `%LOCALAPPDATA%\Programs\WinSweep` and adds Start Menu and optional desktop shortcuts. Uninstalling keeps your rules, backups and logs in `%LOCALAPPDATA%\WinSweep`.
+- `WinSweep-Portable-1.4.0.zip`: extract the folder and run the signed `WinSweep.exe`. No install is needed. Keep the `rules` folder beside the exe.
+- `WinSweep-Setup-1.4.0.exe`: per-user installer (no administrator rights needed). It installs to `%LOCALAPPDATA%\Programs\WinSweep` and adds Start Menu and optional desktop shortcuts. Uninstalling keeps your rules, backups and logs in `%LOCALAPPDATA%\WinSweep`.
 - `SHA256SUMS.txt`: SHA-256 checksums of `WinSweep.exe`, the portable ZIP and the installer. Every build rewrites this file.
 
 The portable and installed builds both keep rules, backups and logs in `%LOCALAPPDATA%\WinSweep`.
 
+## Scheduler and Windows service
+
+The **Scheduler** page is off by default. Turn on **Enable scheduled cleanup** and choose a trigger:
+
+- **When idle**: clean after the PC has been idle for the chosen number of minutes.
+- **On a schedule**: clean every chosen number of minutes.
+- **Either**: clean on the interval, or when the PC is idle.
+
+An idle run waits at least the repeat interval after the previous run. The first scheduled run starts one interval after you turn the scheduler on. **Run on battery power** is off by default. The scheduler settings are saved in `%LOCALAPPDATA%\WinSweep\scheduler.json`.
+
+Each run scans local disks, then cleans only the pre-marked entries: Safe rules that are on by default. Sign-in, license and key entries, history, app leftovers, old drivers, installers, DISM and other off-by-default items are never cleaned. Registry entries are backed up to a `.reg` file first. In standard mode, items that need administrator rights are skipped.
+
+**Background and tray**: turn on **Keep WinSweep in the tray when I close the window** (it turns on with the scheduler by default). Closing the window hides it to the notification area (system tray). The tray icon menu has **Open WinSweep**, **Run clean now**, **Scheduler settings** and **Exit WinSweep**. A balloon shows the result of each run. **Start WinSweep in the tray when I sign in** adds a per-user sign-in entry (HKCU Run). `WinSweep.exe --background` starts hidden in the tray.
+
+**Windows service**: **Use the Windows service** installs the `WinSweepScheduler` service as LocalSystem and starts it with Windows. Windows asks for administrator permission (UAC) to install or remove it. The service reads the scheduler settings for the account that installed it and cleans while WinSweep is closed. It cleans file and folder items only (never the user's registry hive) and uses the repeat interval, because a Windows service cannot see idle time. The tray app does not run its own timer while the service is running. The service status, pointer and log are in `C:\ProgramData\WinSweep` (`service.json`, `service.log`).
+
 ## Website, updates and About
 
-New in 1.2.0: Vercel website at <https://winsweep.vercel.app> with download page and privacy policy, startup update check and auto-update, version shown in every main view and the window title, and an About page with YS credits and the exclusive copyright license. Version 1.2.1 was the auto-update test release. Version 1.2.2 deletes the downloaded installer after a successful update and restart. Version 1.2.3 was the update helper cleanup test release. Version 1.3.0 adds browser cache cleaning, the uninstalled-app leftover knowledge base and more registry rules. Version 1.3.1 fixes two leftover false positives: Apowersoft vendor data is protected, and a portable SFVIP Player shortcut now marks its registry key as in use. Version 1.3.2 stops reporting Icaros keys as leftovers when a codec pack such as K-Lite is installed.
+New in 1.2.0: Vercel website at <https://winsweep.vercel.app> with download page and privacy policy, startup update check and auto-update, version shown in every main view and the window title, and an About page with YS credits and the exclusive copyright license. Version 1.2.1 was the auto-update test release. Version 1.2.2 deletes the downloaded installer after a successful update and restart. Version 1.2.3 was the update helper cleanup test release. Version 1.3.0 adds browser cache cleaning, the uninstalled-app leftover knowledge base and more registry rules. Version 1.3.1 fixes two leftover false positives: Apowersoft vendor data is protected, and a portable SFVIP Player shortcut now marks its registry key as in use. Version 1.3.2 stops reporting Icaros keys as leftovers when a codec pack such as K-Lite is installed. Version 1.4.0 adds the Scheduler page: opt-in background cleanup when the PC is idle or on a schedule, tray mode, start at sign-in and the optional Windows service.
 
 - Website: <https://winsweep.vercel.app> (Vercel project `winsweep`, source in `website/`). It has the download page, the privacy policy at `/privacy`, and the update feed at `/api/update` (static fallback at `/update.json`).
 - The website tells about the app, lists the download files (installer, portable ZIP, checksums), and shows the latest version from the update feed. The feed reads the latest stable GitHub release and returns the version, installer link, portable link, checksums link and installer SHA-256.

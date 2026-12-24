@@ -46,10 +46,18 @@ add third-party packages unless the user asks. Keep memory and CPU use low.
   databases.
 - **Leftovers need review.** Uninstalled-app leftover rules are `Review`/`Caution`,
   `DefaultOn=false`. The scanner must refuse a leftover rule that is selected by default.
-- **Local cleanup, no telemetry.** No telemetry, analytics or background services. All app data
-  stays in `%LOCALAPPDATA%\WinSweep`. The only network calls are the update check to
+- **Local cleanup, no telemetry.** No telemetry or analytics. All app data stays in
+  `%LOCALAPPDATA%\WinSweep`. The only network calls are the update check to
   `https://winsweep.vercel.app/api/update` and the installer download from the official GitHub
   release. Both send no personal data. See `website/privacy.html`.
+- **The scheduler and Windows service are opt-in.** `SchedulerSettings.Enabled` is `false` by
+  default and `UseWindowsService` is `false` by default. A scheduled run cleans only pre-marked
+  entries: `DefaultSelected`, `Risk == Safe`, never `Sign-in, License & Keys`, never leftovers,
+  AI history or DISM, and never items that need admin in standard mode. This is enforced in
+  `SchedulerPolicy.SelectItems`, not only in the UI. The Windows service runs as LocalSystem,
+  cleans file and folder items only (never the user's registry hive) and uses the repeat interval
+  (it cannot read idle time from session 0). Do not make the scheduler quiet by widening these
+  rules.
 - **Say what was verified.** Never report a feature as working when it was only compiled. State
   what was run, what was not run, and why.
 
@@ -81,7 +89,7 @@ The script always does all of this in order:
 | --- | --- |
 | `dist\WinSweep.exe` + `dist\rules\` | Direct-run app. Keep the `rules` folder beside the exe. The build signs the exe before it builds the portable ZIP and the installer. |
 | `dist\WinSweep-Portable-<version>.zip` | Portable ZIP with the signed `WinSweep-Portable-<version>\WinSweep.exe` and `rules\`. Extract and run. No install. |
-| `dist\WinSweep-Setup-<version>.exe` | Per-user Inno Setup installer. Installs to `%LOCALAPPDATA%\Programs\WinSweep`, adds Start Menu and optional desktop shortcuts. No administrator rights needed. The build signs it with `scripts\sign.ps1`. |
+| `dist\WinSweep-Setup-<version>.exe` | Per-user Inno Setup installer. Installs to `%LOCALAPPDATA%\Programs\WinSweep`, adds Start Menu and optional desktop shortcuts. No administrator rights needed. The installer does not install the optional Windows service; the Scheduler page installs it with a UAC prompt. The build signs the installer with `scripts\sign.ps1`. |
 | `dist\SHA256SUMS.txt` | SHA-256 checksums of the three files above. It is rewritten on every build. Check with `Get-FileHash -Algorithm SHA256 <file>` in PowerShell or `sha256sum -c SHA256SUMS.txt` in a shell that has `sha256sum`. |
 
 Rules for builds:
@@ -150,7 +158,13 @@ src\WinSweep.Core\
   Scanning\DriverScanner.cs     older duplicate driver packages
   Scanning\InstallerScanner.cs  older installers when a newer version exists
   Scanning\RegistryScanner.cs   stale/orphan registry entries
-  Utilities\AppPaths.cs         data paths, rules copy, version label, app log
+  Scheduling\SchedulerSettings.cs  scheduler settings store, due policy, pre-marked item selection
+  Scheduling\SchedulerRunner.cs    one scheduled scan and cleanup of the pre-marked items
+  Scheduling\ServiceScheduler.cs   Windows service pointer/state stores and one service tick
+  Scheduling\WindowsService.cs    WinSweepScheduler install/remove/query, service host and loop
+  Scheduling\SystemState.cs       idle time (GetLastInputInfo) and battery status
+  Utilities\AppPaths.cs         data paths, rules copy, version label, app log, service user profile override
+  Utilities\AutoStart.cs        per-user sign-in entry for the tray app (HKCU Run)
   Utilities\DiskUtil.cs         fixed-disk list, SSD/HDD detection
 
 src\WinSweep.Core\
@@ -160,7 +174,10 @@ src\WinSweep.App\
   Program.cs                    startup, UI setup, bundled rule copy, error handling
   MainForm.cs                   window, sidebar, page hosting, admin banner, startup update check
   UpdateCoordinator.cs          update state, auto-update setting, verified installer run
+  SchedulerCoordinator.cs       scheduler settings, timer, tray runs, service install/remove helpers
+  ServiceMode.cs                --service host and elevated --service-install/--service-remove helpers
   Views\HeroPanel.cs            landing page and disks
+  Views\SchedulerView.cs        scheduler page: trigger, interval, idle, tray, service and Run now
   Views\AboutView.cs            version, update controls, links, credits and copyright license
   Views\ResultsView.cs          results grid, filters, search, selection, cleanup actions, UIA peers
   Views\BackupsView.cs          backup folder and app log
@@ -251,7 +268,7 @@ LICENSE                       exclusive copyright license for YS
   keeps `bin`, `obj`, `build`, `dist` and `signing` (the local `.pfx`) out of Git.
 - Do not delete or change existing user backups, rules or app data outside a controlled test.
 
-## 9. Known limits (v1.3.2)
+## 9. Known limits (v1.4.0)
 
 - Tested in standard mode with synthetic fixtures and UIA checks. Admin mode is not covered by
   automated UI tests; test it by hand when admin-mode code changes.
@@ -259,8 +276,20 @@ LICENSE                       exclusive copyright license for YS
   not trust them and SmartScreen warns on first run until a trusted certificate is set.
 - The installer is per-user (`PrivilegesRequired=lowest`) and installs under
   `%LOCALAPPDATA%\Programs\WinSweep`; it does not install a service or machine-wide registry keys.
+  The optional `WinSweepScheduler` service is installed or removed from the Scheduler page through
+  an elevated helper (UAC), runs as LocalSystem, starts with Windows, cleans file and folder items
+  only for the user who installed it, and uses the repeat interval only (a session 0 service cannot
+  read console idle time). It reads scheduler settings from that user's
+  `%LOCALAPPDATA%\WinSweep\scheduler.json` through the pointer in
+  `%ProgramData%\WinSweep\service.json` and logs to `%ProgramData%\WinSweep\service.log`.
+- Scheduled cleanup runs the same rules as a scan and cleans only the pre-marked entries (Safe,
+  on by default). Off-by-default items, Sign-in/License/Keys, leftovers, history, old drivers,
+  installers and DISM are never cleaned by the scheduler.
+- The tray app checks for idle time and battery status every 15 seconds while it runs. Closing the
+  window keeps it in the tray when the scheduler or the tray option is on; the tray menu exits.
+  `--background` starts the app hidden in the tray.
 - Portable and installed builds both use `%LOCALAPPDATA%\WinSweep` for rules, backups and logs.
-- Version `1.3.2` lives in `WinSweep.App.csproj` (`Version`), `FileVersion` and
+- Version `1.4.0` lives in `WinSweep.App.csproj` (`Version`), `FileVersion` and
   `AppPaths.VersionLabel`; the release script rejects a mismatch.
 - Website deploys run on pushes to `main` that change `website/**` and on manual dispatch
   (`.github/workflows/deploy-website.yml`). The workflow runs `vercel pull --environment=production`

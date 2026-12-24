@@ -14,6 +14,7 @@ public sealed class AppServices
     public required CleanEngine Cleaner { get; init; }
     public required bool IsAdmin { get; init; }
     public required Action RequestElevation { get; init; }
+    public SchedulerCoordinator Scheduler { get; set; } = null!;
 }
 
 public static class ShellActions

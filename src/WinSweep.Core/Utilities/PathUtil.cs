@@ -71,10 +71,10 @@ public static class PathUtil
             AppPaths.UserProfile,
             AppPaths.LocalAppData,
             AppPaths.RoamingAppData,
-            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) is { Length: > 0 } up ? Path.Combine(up, "Downloads") : null,
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) is { Length: > 0 } up2 ? Path.Combine(up2, "OneDrive") : null
+            AppPaths.DesktopDir,
+            AppPaths.DocumentsDir,
+            AppPaths.DownloadsDir,
+            AppPaths.OneDriveDir
         };
 
         foreach (var candidate in protectedPaths)

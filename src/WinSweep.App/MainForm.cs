@@ -3,6 +3,7 @@ using WinSweep.App.Controls;
 using WinSweep.App.Theme;
 using WinSweep.App.Views;
 using WinSweep.Core.Cleaning;
+using WinSweep.Core.Scheduling;
 using WinSweep.Core.Scanning;
 using WinSweep.Core.Updates;
 using WinSweep.Core.Utilities;
@@ -14,16 +15,28 @@ public sealed class MainForm : Form
     private readonly AppServices _services;
     private readonly Panel _sidebar;
     private readonly Panel _host;
-    private readonly NavButton _navClean, _navBackups, _navRules, _navAbout;
+    private readonly NavButton _navClean, _navBackups, _navScheduler, _navRules, _navAbout;
     private readonly CleanView _cleanView;
     private readonly UpdateCoordinator _updates;
+    private readonly SchedulerCoordinator _scheduler;
+    private readonly bool _startInBackground;
     private AboutView? _aboutView;
     private BackupsView? _backupsView;
+    private SchedulerView? _schedulerView;
     private RulesView? _rulesView;
     private bool _autoUpdateExit;
+    private bool _exitRequested;
+    private bool _allowVisible;
+    private bool _startupInitialized;
+    private bool _trayHintShown;
 
-    public MainForm()
+    private NotifyIcon? _tray;
+    private ContextMenuStrip? _trayMenu;
+    private ToolStripMenuItem? _trayRunItem;
+
+    public MainForm(bool startInBackground = false)
     {
+        _startInBackground = startInBackground;
         _services = new AppServices
         {
             BundledRulesDir = Path.Combine(AppContext.BaseDirectory, "rules"),
@@ -42,6 +55,7 @@ public sealed class MainForm : Form
         ClientSize = new Size(1280, 840);
         MinimumSize = new Size(1080, 700);
         StartPosition = FormStartPosition.CenterScreen;
+        if (startInBackground) ShowInTaskbar = false;
         BackColor = Palette.Bg;
         ForeColor = Palette.Text;
         Font = UiFont.Body;
@@ -88,30 +102,38 @@ public sealed class MainForm : Form
             TextAlign = ContentAlignment.MiddleLeft
         };
         _navClean = MakeNav("Smart Clean", IconKind.Sparkle, 128);
-        _navBackups = MakeNav("Backups & logs", IconKind.Clock, 178);
-        _navRules = MakeNav("Rule database", IconKind.Sliders, 228);
-        _navAbout = MakeNav("About", IconKind.Shield, 278);
+        _navBackups = MakeNav("Backups & logs", IconKind.Database, 178);
+        _navScheduler = MakeNav("Scheduler", IconKind.Clock, 228);
+        _navRules = MakeNav("Rule database", IconKind.Sliders, 278);
+        _navAbout = MakeNav("About", IconKind.Shield, 328);
         _navClean.Click += (_, _) => SwitchView(0);
         _navBackups.Click += (_, _) => SwitchView(1);
-        _navRules.Click += (_, _) => SwitchView(2);
-        _navAbout.Click += (_, _) => SwitchView(3);
+        _navScheduler.Click += (_, _) => SwitchView(2);
+        _navRules.Click += (_, _) => SwitchView(3);
+        _navAbout.Click += (_, _) => SwitchView(4);
         var footer = new SidebarFooter { Dock = DockStyle.Bottom, Height = 126, BackColor = Palette.Sidebar, IsAdmin = _services.IsAdmin };
         _sidebar.Controls.Add(brand);
         _sidebar.Controls.Add(toolsLabel);
         _sidebar.Controls.Add(_navClean);
         _sidebar.Controls.Add(_navBackups);
+        _sidebar.Controls.Add(_navScheduler);
         _sidebar.Controls.Add(_navRules);
         _sidebar.Controls.Add(_navAbout);
         _sidebar.Controls.Add(footer);
         toolsLabel.BringToFront();
         _navClean.BringToFront();
         _navBackups.BringToFront();
+        _navScheduler.BringToFront();
         _navRules.BringToFront();
         _navAbout.BringToFront();
 
         _host = new Panel { Dock = DockStyle.Fill, BackColor = Palette.Bg, Margin = Padding.Empty };
         _cleanView = new CleanView(_services) { Dock = DockStyle.Fill };
         _updates = new UpdateCoordinator(ExitForUpdate, CanAutoUpdateNow);
+        _scheduler = new SchedulerCoordinator(_services, CanSchedulerRunNow);
+        _services.Scheduler = _scheduler;
+        _scheduler.StateChanged += UpdateTray;
+        _scheduler.RunCompleted += Scheduler_RunCompleted;
         _host.Controls.Add(_cleanView);
 
         root.Controls.Add(_sidebar, 0, 0);
@@ -143,13 +165,19 @@ public sealed class MainForm : Form
             _host.Controls.Add(_backupsView);
             created = true;
         }
-        else if (index == 2 && _rulesView == null)
+        else if (index == 2 && _schedulerView == null)
+        {
+            _schedulerView = new SchedulerView(_services) { Dock = DockStyle.Fill, Visible = false };
+            _host.Controls.Add(_schedulerView);
+            created = true;
+        }
+        else if (index == 3 && _rulesView == null)
         {
             _rulesView = new RulesView(_services) { Dock = DockStyle.Fill, Visible = false };
             _host.Controls.Add(_rulesView);
             created = true;
         }
-        else if (index == 3 && _aboutView == null)
+        else if (index == 4 && _aboutView == null)
         {
             _aboutView = new AboutView(_updates) { Dock = DockStyle.Fill, Visible = false };
             _host.Controls.Add(_aboutView);
@@ -158,28 +186,51 @@ public sealed class MainForm : Form
 
         _cleanView.Visible = index == 0;
         if (_backupsView != null) _backupsView.Visible = index == 1;
-        if (_rulesView != null) _rulesView.Visible = index == 2;
-        if (_aboutView != null) _aboutView.Visible = index == 3;
+        if (_schedulerView != null) _schedulerView.Visible = index == 2;
+        if (_rulesView != null) _rulesView.Visible = index == 3;
+        if (_aboutView != null) _aboutView.Visible = index == 4;
         _navClean.Active = index == 0;
         _navBackups.Active = index == 1;
-        _navRules.Active = index == 2;
-        _navAbout.Active = index == 3;
+        _navScheduler.Active = index == 2;
+        _navRules.Active = index == 3;
+        _navAbout.Active = index == 4;
         if (created) MemoryTrim.ScheduleAfterIdle();
+    }
+
+    protected override void SetVisibleCore(bool value)
+    {
+        if (_startInBackground && !_allowVisible)
+        {
+            if (!IsHandleCreated) CreateHandle();
+            base.SetVisibleCore(false);
+            return;
+        }
+        base.SetVisibleCore(value);
     }
 
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
         NativeMethods.UseDarkTitleBar(this);
+        if (_startInBackground && !_startupInitialized)
+            BeginInvoke(new Action(InitializeStartup));
     }
 
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
         NativeMethods.UseDarkTitleBar(this);
+        InitializeStartup();
+    }
+
+    private void InitializeStartup()
+    {
+        if (_startupInitialized || IsDisposed) return;
+        _startupInitialized = true;
         _cleanView.RefreshDrives();
         BeginInvoke(MemoryTrim.ScheduleAfterIdle);
-        BeginInvoke(new Action(CheckUpdatesOnStartup));
+        UpdateTray();
+        CheckUpdatesOnStartup();
     }
 
     private async void CheckUpdatesOnStartup()
@@ -197,6 +248,8 @@ public sealed class MainForm : Form
                 await _updates.InstallLatestAsync();
                 return;
             }
+            // No prompt when the app starts hidden in the tray.
+            if (!Visible || _startInBackground) return;
             if (_updates.Settings.LastNotifiedVersion == version) return;
             _updates.MarkNotified(version);
             var answer = MessageBox.Show(this,
@@ -211,7 +264,9 @@ public sealed class MainForm : Form
         }
     }
 
-    private bool CanAutoUpdateNow() => !_autoUpdateExit && !_cleanView.IsCleaning && !_cleanView.IsScanning;
+    private bool CanAutoUpdateNow() => !_autoUpdateExit && !_cleanView.IsCleaning && !_cleanView.IsScanning && !_scheduler.IsRunning;
+
+    private bool CanSchedulerRunNow() => !_autoUpdateExit && !_exitRequested && !_cleanView.IsCleaning && !_cleanView.IsScanning && !_updates.IsBusy;
 
     private void ExitForUpdate()
     {
@@ -219,15 +274,175 @@ public sealed class MainForm : Form
         Application.Exit();
     }
 
+    // ---- Tray icon ----
+
+    private string TrayText()
+    {
+        var text = $"{AppPaths.DisplayName} v{AppPaths.VersionLabel}";
+        return text.Length <= 63 ? text : text[..63];
+    }
+
+    private void CreateTray()
+    {
+        if (_tray != null) return;
+        var icon = Icon ?? SystemIcons.Application;
+        _trayMenu = new ContextMenuStrip();
+        var open = new ToolStripMenuItem("Open WinSweep") { Font = new Font(_trayMenu.Font, FontStyle.Bold) };
+        open.Click += (_, _) => ShowMainWindow();
+        _trayRunItem = new ToolStripMenuItem("Run clean now");
+        _trayRunItem.Click += async (_, _) =>
+        {
+            if (_scheduler.IsRunning) return;
+            await _scheduler.RunNowAsync();
+        };
+        var settingsItem = new ToolStripMenuItem("Scheduler settings");
+        settingsItem.Click += (_, _) =>
+        {
+            ShowMainWindow();
+            SwitchView(2);
+        };
+        var exitItem = new ToolStripMenuItem("Exit WinSweep");
+        exitItem.Click += (_, _) => ExitFromTray();
+        _trayMenu.Items.Add(open);
+        _trayMenu.Items.Add(_trayRunItem);
+        _trayMenu.Items.Add(settingsItem);
+        _trayMenu.Items.Add(new ToolStripSeparator());
+        _trayMenu.Items.Add(exitItem);
+
+        _tray = new NotifyIcon
+        {
+            Icon = icon,
+            Text = TrayText(),
+            ContextMenuStrip = _trayMenu,
+            Visible = false
+        };
+        _tray.DoubleClick += (_, _) => ShowMainWindow();
+    }
+
+    private void UpdateTray()
+    {
+        if (IsDisposed) return;
+        if (InvokeRequired)
+        {
+            try { BeginInvoke(new Action(UpdateTray)); } catch { }
+            return;
+        }
+        bool shouldShow = _startInBackground || !Visible || _scheduler.Settings.Enabled || _scheduler.Settings.RunInBackground;
+        if (!shouldShow)
+        {
+            if (_tray != null) _tray.Visible = false;
+            return;
+        }
+        CreateTray();
+        if (_tray == null) return;
+        if (!_tray.Visible) _tray.Visible = true;
+        _tray.Text = TrayText();
+        if (_trayRunItem != null)
+        {
+            _trayRunItem.Enabled = !_scheduler.IsRunning;
+            _trayRunItem.Text = _scheduler.IsRunning ? "Cleaning now…" : "Run clean now";
+        }
+    }
+
+    private void ShowTrayBalloon(string title, string text, ToolTipIcon icon = ToolTipIcon.Info)
+    {
+        try
+        {
+            if (_tray == null) CreateTray();
+            if (_tray == null) return;
+            if (!_tray.Visible) _tray.Visible = true;
+            _tray.BalloonTipTitle = title;
+            _tray.BalloonTipText = text;
+            _tray.BalloonTipIcon = icon;
+            _tray.ShowBalloonTip(5000);
+        }
+        catch
+        {
+            // A failed tray notification must not stop the scheduler.
+        }
+    }
+
+    private void Scheduler_RunCompleted(ScheduledCleanResult result)
+    {
+        if (IsDisposed) return;
+        if (InvokeRequired)
+        {
+            try { BeginInvoke(new Action<ScheduledCleanResult>(Scheduler_RunCompleted), result); } catch { }
+            return;
+        }
+        UpdateTray();
+        ShowTrayBalloon("WinSweep", result.Summary, result.Success ? ToolTipIcon.Info : ToolTipIcon.Warning);
+    }
+
+    private void ShowMainWindow()
+    {
+        if (IsDisposed) return;
+        if (InvokeRequired)
+        {
+            try { BeginInvoke(new Action(ShowMainWindow)); } catch { }
+            return;
+        }
+        _allowVisible = true;
+        ShowInTaskbar = true;
+        if (!Visible) Show();
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Activate();
+        BringToFront();
+        UpdateTray();
+    }
+
+    private void ExitFromTray()
+    {
+        _exitRequested = true;
+        Close();
+    }
+
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (_cleanView.IsCleaning && !_autoUpdateExit)
+        if (!_autoUpdateExit && _cleanView.IsCleaning)
         {
             e.Cancel = true;
-            MessageBox.Show(this, "A cleanup is in progress. Wait for it to finish before closing WinSweep.", "Cleanup in progress", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            _exitRequested = false;
+            if (Visible)
+                MessageBox.Show(this, "A cleanup is in progress. Wait for it to finish before closing WinSweep.", "Cleanup in progress", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            else
+                ShowTrayBalloon("Cleanup in progress", "Wait for the cleanup to finish before exiting WinSweep.", ToolTipIcon.Warning);
+            return;
+        }
+        if (!_exitRequested && !_autoUpdateExit && (_startInBackground || _scheduler.Settings.RunInBackground || _scheduler.Settings.Enabled))
+        {
+            e.Cancel = true;
+            Hide();
+            UpdateTray();
+            if (!_trayHintShown)
+            {
+                _trayHintShown = true;
+                ShowTrayBalloon("WinSweep is still running", "Scheduled cleanup stays active. Right-click the tray icon to exit.");
+            }
             return;
         }
         base.OnFormClosing(e);
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        try
+        {
+            if (_tray != null)
+            {
+                _tray.Visible = false;
+                _tray.Dispose();
+                _tray = null;
+            }
+            _trayMenu?.Dispose();
+            _trayMenu = null;
+        }
+        catch
+        {
+            // The tray icon is cleaned up by Windows when the process ends.
+        }
+        try { _scheduler.Dispose(); } catch { }
+        base.OnFormClosed(e);
     }
 
     private void RequestElevation()
