@@ -9,15 +9,15 @@ const WEBSITE = "https://winsweep.vercel.app";
 const FALLBACK = {
   version: "1.5.0",
   publishedAt: "2026-12-24T00:00:00Z",
-  notes: "WinSweep AI Cleaner v1.5.0 adds separate rules database updates from winsweep.vercel.app and an automatic restart after a rules update.",
+  notes: "WinSweep AI Cleaner v1.5.0 adds separate rules database updates from winsweep.vercel.app with an automatic restart after a rules update, and saves the disk and scan result check boxes you change.",
   releasePageUrl: `https://github.com/${REPO}/releases/latest`,
   installerUrl: `https://github.com/${REPO}/releases/latest/download/WinSweep-Setup-1.5.0.exe`,
   portableUrl: `https://github.com/${REPO}/releases/latest/download/WinSweep-Portable-1.5.0.zip`,
   checksumsUrl: `https://github.com/${REPO}/releases/latest/download/SHA256SUMS.txt`,
-  installerSha256: null,
-  installerSize: null,
-  portableSha256: null,
-  portableSize: null,
+  installerSha256: "7fe633fafd5ab495e67d802d167aa362e4cba90d38501b0ff079789d7c4ed2a3",
+  installerSize: 36979496,
+  portableSha256: "0027a5fbe32be8b68294512338688ade9fe402a5701d15e849222ed80e784e82",
+  portableSize: 46727806,
   websiteUrl: WEBSITE
 };
 
