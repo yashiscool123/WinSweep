@@ -1,6 +1,3 @@
-# Directory-name keywords for AI app discovery.
-# A folder in AppData (or AppData\Packages) whose name matches a keyword is checked for caches, logs and history.
-# Add a new keyword on its own line to cover a new AI app. Lines starting with # are comments.
 chatgpt
 openai
 claude

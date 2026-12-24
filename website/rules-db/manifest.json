@@ -1,42 +1,42 @@
 {
-  "version": "1.0.0",
-  "publishedAt": "2026-12-24T12:00:00Z",
-  "notes": "Initial hosted WinSweep rules database. Separate from app updates.",
+  "version": "1.0.0.1",
+  "publishedAt": "2026-12-24T12:41:50Z",
+  "notes": "Rules database v1.0.0.1: 1699 new learned rule(s), 0 rule(s) promoted after clean history.",
   "files": [
     {
       "name": "cleanup-rules.tsv",
-      "sha256": "45300072df04055b959a59d4e0505a706dac07658f0abf922b3035b8fe05d044",
-      "size": 43287,
+      "sha256": "0f4db4dcff02a18bb2eab0877369579e5f01b6021e7327aa612c1236ddbd77a6",
+      "size": 656132,
       "url": "/rules-db/files/cleanup-rules.tsv"
     },
     {
       "name": "registry-rules.tsv",
-      "sha256": "fde66a4228aca94d9119412179e1043e9f75dbd139b37f88e9b1801f9b1f986c",
-      "size": 14156,
+      "sha256": "75b08f3d7399c5f336ec11df95430f8a56b567da33916e0e5f719b78120e0ebc",
+      "size": 42505,
       "url": "/rules-db/files/registry-rules.tsv"
     },
     {
       "name": "browser-rules.tsv",
-      "sha256": "8b3c3bf6441564d2cad37d77e29250b0ee0758e9e35e9a7b9c8f18ae9abc8a6e",
-      "size": 41950,
+      "sha256": "5902f486d4661452e0969626b126d6ad59cb83818caa9e7cbf686f952b2d69fd",
+      "size": 41579,
       "url": "/rules-db/files/browser-rules.tsv"
     },
     {
       "name": "leftover-rules.tsv",
-      "sha256": "7ee96fbcf7e79de6ab283cf4a5c752694e660318603908e09d4ba70ee1b45625",
-      "size": 25929,
+      "sha256": "ee29dcd315428d521a4612db81df5d6a981713ad9d976f471575c4b02ca10ef7",
+      "size": 98665,
       "url": "/rules-db/files/leftover-rules.tsv"
     },
     {
       "name": "installer-aliases.tsv",
-      "sha256": "b06f138f3ab598b93cfa2e1f3422dec9be4a33a39a3340e929f58b816f22b9c9",
-      "size": 927,
+      "sha256": "b5af6686f5e06c671d32e77d0c43091f590529479b92534edd7390f957781c41",
+      "size": 720,
       "url": "/rules-db/files/installer-aliases.tsv"
     },
     {
       "name": "ai-keywords.txt",
-      "sha256": "633ef7b894920085eabc902ff34f74a78deb5d844e9794f56380d59aa6a8e058",
-      "size": 620,
+      "sha256": "ed0f33d7699b7c3be858df9a910beabbc93d7e63a2f48cad195beafb462700af",
+      "size": 363,
       "url": "/rules-db/files/ai-keywords.txt"
     }
   ]

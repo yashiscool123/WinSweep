@@ -1,5 +1,3 @@
-# Installer file-name aliases, used to match an installer to the name shown in Installed Apps.
-# Columns: FileAlias (a word or prefix in the installer file name), InstalledName (the installed product name).
 FileAlias	InstalledName
 Code	visual studio code
 VSCode	visual studio code
