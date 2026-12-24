@@ -24,6 +24,7 @@ public sealed class CleanView : UserControl
     private readonly HeroPanel _hero;
     private readonly ScanningPanel _scanPanel;
     private ResultsView? _results;
+    private readonly CleaningPreferences _cleaningPreferences;
     private readonly ToolTip _driveTips = new();
 
     private ScanReport? _lastReport;
@@ -39,7 +40,7 @@ public sealed class CleanView : UserControl
         get
         {
             if (_results != null) return _results;
-            var results = new ResultsView(_services.IsAdmin) { Dock = DockStyle.Fill, Visible = false, BackColor = Palette.Bg };
+            var results = new ResultsView(_services.IsAdmin, _cleaningPreferences) { Dock = DockStyle.Fill, Visible = false, BackColor = Palette.Bg };
             results.CleanRequested += (_, _) => StartClean();
             _host.Controls.Add(results);
             _results = results;
@@ -50,6 +51,7 @@ public sealed class CleanView : UserControl
     public CleanView(AppServices services)
     {
         _services = services;
+        _cleaningPreferences = CleaningSelectionStore.Load();
         BackColor = Palette.Bg;
         DoubleBuffered = true;
 
@@ -191,9 +193,6 @@ public sealed class CleanView : UserControl
     public void RefreshDrives()
     {
         var drives = DriveUtil.GetFixedDrives();
-        var oldRoots = _driveChips.Select(c => c.Drive.RootPath).ToList();
-        var checkedRoots = _driveChips.Where(c => c.Checked).Select(c => c.Drive.RootPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        bool first = _driveChips.Count == 0;
 
         _driveFlow.SuspendLayout();
         foreach (var chip in _driveChips)
@@ -206,8 +205,8 @@ public sealed class CleanView : UserControl
 
         foreach (var drive in drives)
         {
-            bool wasKnown = oldRoots.Any(r => r.Equals(drive.RootPath, StringComparison.OrdinalIgnoreCase));
-            bool isChecked = first || !wasKnown || checkedRoots.Contains(drive.RootPath);
+            // New disks start checked. A disk the user unchecked stays unchecked after a restart.
+            bool isChecked = CleaningSelectionStore.GetDriveChecked(_cleaningPreferences, drive.RootPath, defaultChecked: true);
             var chip = new DriveChip
             {
                 Drive = drive,
@@ -216,6 +215,7 @@ public sealed class CleanView : UserControl
                 Margin = new Padding(0, 0, Palette.S(this, 8), 0),
                 Enabled = !_scanning && !_cleaning
             };
+            chip.CheckedChanged += DriveChip_CheckedChanged;
             _driveTips.SetToolTip(chip, $"{drive.RootPath} — {drive.Label}\n{ByteFormatter.Format(drive.FreeBytes)} free of {ByteFormatter.Format(drive.TotalBytes)}");
             _driveFlow.Controls.Add(chip);
             _driveChips.Add(chip);
@@ -223,6 +223,19 @@ public sealed class CleanView : UserControl
 
         _driveFlow.ResumeLayout();
         LayoutDriveBar();
+    }
+
+    private void DriveChip_CheckedChanged(object? sender, EventArgs e)
+    {
+        if (_scanning || _cleaning) return;
+        CleaningSelectionStore.SetDrives(_cleaningPreferences, _driveChips.Select(c => (c.Drive.RootPath, c.Checked)));
+        SaveCleaningPreferences();
+    }
+
+    private void SaveCleaningPreferences()
+    {
+        try { CleaningSelectionStore.Save(_cleaningPreferences); }
+        catch (Exception ex) { AppPaths.WriteLog("Could not save cleaning preferences: " + ex.Message); }
     }
 
     private void ShowState(Control panel)

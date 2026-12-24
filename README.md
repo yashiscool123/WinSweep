@@ -24,8 +24,8 @@ The prebuilt app is in `dist\WinSweep.exe` (self-contained, single file). Start 
 
 Other release files in `dist`:
 
-- `WinSweep-Portable-1.4.0.zip`: extract the folder and run the signed `WinSweep.exe`. No install is needed. Keep the `rules` folder beside the exe.
-- `WinSweep-Setup-1.4.0.exe`: per-user installer (no administrator rights needed). It installs to `%LOCALAPPDATA%\Programs\WinSweep` and adds Start Menu and optional desktop shortcuts. Uninstalling keeps your rules, backups and logs in `%LOCALAPPDATA%\WinSweep`.
+- `WinSweep-Portable-1.5.0.zip`: extract the folder and run the signed `WinSweep.exe`. No install is needed. Keep the `rules` folder beside the exe.
+- `WinSweep-Setup-1.5.0.exe`: per-user installer (no administrator rights needed). It installs to `%LOCALAPPDATA%\Programs\WinSweep` and adds Start Menu and optional desktop shortcuts. Uninstalling keeps your rules, backups and logs in `%LOCALAPPDATA%\WinSweep`.
 - `SHA256SUMS.txt`: SHA-256 checksums of `WinSweep.exe`, the portable ZIP and the installer. Every build rewrites this file.
 
 The portable and installed builds both keep rules, backups and logs in `%LOCALAPPDATA%\WinSweep`.
@@ -48,13 +48,14 @@ Each run scans local disks, then cleans only the pre-marked entries: Safe rules 
 
 ## Website, updates and About
 
-New in 1.2.0: Vercel website at <https://winsweep.vercel.app> with download page and privacy policy, startup update check and auto-update, version shown in every main view and the window title, and an About page with YS credits and the exclusive copyright license. Version 1.2.1 was the auto-update test release. Version 1.2.2 deletes the downloaded installer after a successful update and restart. Version 1.2.3 was the update helper cleanup test release. Version 1.3.0 adds browser cache cleaning, the uninstalled-app leftover knowledge base and more registry rules. Version 1.3.1 fixes two leftover false positives: Apowersoft vendor data is protected, and a portable SFVIP Player shortcut now marks its registry key as in use. Version 1.3.2 stops reporting Icaros keys as leftovers when a codec pack such as K-Lite is installed. Version 1.4.0 adds the Scheduler page: opt-in background cleanup when the PC is idle or on a schedule, tray mode, start at sign-in and the optional Windows service.
+New in 1.2.0: Vercel website at <https://winsweep.vercel.app> with download page and privacy policy, startup update check and auto-update, version shown in every main view and the window title, and an About page with YS credits and the exclusive copyright license. Version 1.2.1 was the auto-update test release. Version 1.2.2 deletes the downloaded installer after a successful update and restart. Version 1.2.3 was the update helper cleanup test release. Version 1.3.0 adds browser cache cleaning, the uninstalled-app leftover knowledge base and more registry rules. Version 1.3.1 fixes two leftover false positives: Apowersoft vendor data is protected, and a portable SFVIP Player shortcut now marks its registry key as in use. Version 1.3.2 stops reporting Icaros keys as leftovers when a codec pack such as K-Lite is installed. Version 1.4.0 adds the Scheduler page: opt-in background cleanup when the PC is idle or on a schedule, tray mode, start at sign-in and the optional Windows service. Version 1.5.0 adds separate rules database updates from the website (a downloaded rules update restarts the app) and the local-only WinSweep_RulesDB_Updater tool.
 
-- Website: <https://winsweep.vercel.app> (Vercel project `winsweep`, source in `website/`). It has the download page, the privacy policy at `/privacy`, and the update feed at `/api/update` (static fallback at `/update.json`).
+- Website: <https://winsweep.vercel.app> (Vercel project `winsweep`, source in `website/`). It has the download page, the privacy policy at `/privacy`, the app update feed at `/api/update` (static fallback at `/update.json`), the rules database manifest at `/api/rules`, the rules files under `/rules-db/files/`, and the approval-only rules publish endpoint at `/api/rules-publish`.
 - The website tells about the app, lists the download files (installer, portable ZIP, checksums), and shows the latest version from the update feed. The feed reads the latest stable GitHub release and returns the version, installer link, portable link, checksums link and installer SHA-256.
 - The app checks `https://winsweep.vercel.app/api/update` at startup. The version is always shown in the window title, the sidebar footer, the landing badge and the About page.
 - Auto-update is on by default for the installed app (`%LOCALAPPDATA%\Programs\WinSweep`). When a newer version is found, WinSweep downloads `WinSweep-Setup-<version>.exe` to `%LOCALAPPDATA%\WinSweep\Updates`, checks its SHA-256 against the feed, runs the installer silently, deletes the downloaded installer from `%LOCALAPPDATA%\WinSweep\Updates` and restarts the app. The **About** page has **Check for updates**, **Install update** and the **Install updates automatically** checkbox. The choice is saved in `%LOCALAPPDATA%\WinSweep\settings.json`.
 - The portable build checks for updates and offers the website link when a newer version is found. It does not install the per-user app by itself.
+- **Separate rules database updates:** WinSweep checks `https://winsweep.vercel.app/api/rules` at startup and from the **Check for rules updates** button on the Rule database page. This is separate from app version updates. When a newer rules version is found, WinSweep downloads the six rule files from `/rules-db/files/`, verifies each SHA-256 and the safety policy, copies the old rules to `Backups\rules-<timestamp>`, installs the new files, records the version in `%LOCALAPPDATA%\WinSweep\rules-version.json` and restarts the app so the new rules are in effect. Automatic rules updates are on by default; turn off **Update rules automatically** on the Rule database page to check by hand. The hosted rules database starts at version `1.0.0`, the same as the bundled rules.
 - The About page credits the developer, YS, and links to the GitHub profile <https://www.github.com/yashiscool123> and the project <https://github.com/yashiscool123/WinSweep>. It also shows the exclusive copyright license for YS.
 - Privacy: the app has no telemetry or analytics. The update check sends no personal data. Read the full policy at <https://winsweep.vercel.app/privacy>.
 - License: **Exclusive Copyright License — Copyright © 2026 YS (https://www.github.com/yashiscool123). All rights reserved.** WinSweep AI Cleaner, its source code, rule database, releases and website are the exclusive property of YS. No part may be copied, modified, distributed or sold without written permission from YS. See `LICENSE`.
@@ -109,6 +110,7 @@ WinSweep starts in standard mode (`asInvoker`). The amber banner and the sidebar
 - **File deletion is permanent.** Files do not go to the Recycle Bin. Locked or in-use files are skipped.
 - **Age gates protect new files.** Rules such as Windows temp, app temp and logs skip files newer than the rule's `MinAgeHours`.
 - **Default selection is conservative.** Only Safe rules with `DefaultOn=true` are selected. History, models, drivers, installers and DISM are opt-in.
+- **Your check boxes are saved.** WinSweep saves the disk check boxes and the scan result check boxes you change (single items, category groups and the bulk buttons) in `%LOCALAPPDATA%\WinSweep\cleaning-selection.json`. Saved check boxes come back after an app restart and on the next scan; items you did not change use the rule default. In standard mode, items that need administrator rights stay unchecked until you run WinSweep as administrator.
 - **Sign-in, license and key data is opt-in.** Saved passwords, cookies, browser sign-in keys, site storage, browsing history, SSH/GPG keys, Windows credentials and Crypto keys, AI CLI auth tokens, JetBrains license files, Adobe licensing data and Windows activation tokens are in the `Sign-in, License & Keys` category. Every rule in this category is `Caution`, `DefaultOn=false`, and is never selected by default. **Recommended** and **Flagged** do not select these items. To scan and delete them, the user must tick them by hand or use **All**. The default-selection check is enforced in code for this category, not only in the rule file. SSH keys, Windows credentials and Crypto keys can still be needed by other apps and encrypted files; remove them only when you plan to sign in or activate again.
 - **Registry backup first.** Before any selected registry item is changed, WinSweep exports every selected key and its subkeys to one `.reg` file in `Backups`. If a key cannot be backed up, WinSweep does not change it. Keys are removed only after the backup succeeds.
 - **Restore a registry backup:** open the **Backups & logs** page, click **Open backup folder**, double-click the `.reg` file, and confirm the import. The file is a standard Registry Editor version 5 export and can also be imported with `reg import`.
@@ -121,6 +123,8 @@ WinSweep starts in standard mode (`asInvoker`). The amber banner and the sidebar
 ## Rule database
 
 The rule database is a set of flat text files. The app loads rules on every scan. Use **Rule database** in the app to view the rules, open the rules folder, or click **Restore defaults** to overwrite your edited files with the bundled rules.
+
+The Rule database page shows the installed rules version and has **Check for rules updates** and **Update rules automatically**. A downloaded update is checked against the rule safety policy (no default-on sign-in/license/key rules, no cookies/history/site data in the browser database, leftover rules off by default), backed up, installed and followed by an automatic app restart. The feed is `https://winsweep.vercel.app/api/rules`; the manifest lists all six files with their SHA-256 checksums and links under `/rules-db/files/`.
 
 > **After an app update:** WinSweep copies bundled rule files into `%LOCALAPPDATA%\WinSweep\Rules` only when a file is missing. It does not overwrite your existing copies. To get new or changed bundled rules after an update, open **Rule database** and click **Restore defaults**, or copy the files from the bundled `rules` folder.
 
@@ -220,7 +224,7 @@ Signing: `scripts\sign.ps1` signs `dist\WinSweep.exe` and the installer with the
 
 ## Project layout
 
-- `src/WinSweep.Core` — scanning, cleaning, registry backup, rule loader, models, updates.
+- `src/WinSweep.Core` — scanning, cleaning, registry backup, rule loader, models, updates (app updates and rules database updates).
 - `src/WinSweep.App` — WinForms UI, theme, dialogs, views, About page, update coordinator, icon and manifest.
 - `tests/WinSweep.SelfTest` — core self-test runner and read-only scan probe.
 - `rules` — bundled flat-file rule database.
@@ -228,6 +232,26 @@ Signing: `scripts\sign.ps1` signs `dist\WinSweep.exe` and the installer with the
 - `scripts` — release build script (`build-release.ps1`), signing script (`sign.ps1`) and local certificate script (`new-codesign-cert.ps1`).
 - `signing` — local self-signed code-signing certificate `winsweep-codesign.pfx` (not for public releases).
 - `dist` — release files: direct-run app, portable ZIP, installer and SHA-256 checksum file.
-- `website` — Vercel website: homepage, privacy policy, update feed and static fallback manifest. Deployed from `main` by `.github/workflows/deploy-website.yml`.
+- `website` — Vercel website: homepage, privacy policy, app update feed and static fallback manifest, hosted rules database (`rules-db/`) and the rules feed/publish endpoints (`api/rules.js`, `api/rules-publish.js`). Deployed from `main` by `.github/workflows/deploy-website.yml`.
+- `tools\WinSweep_RulesDB_Updater` — local-only rules learning tool (not in the solution, not in the app release; gitignored). It is published locally to `dist-rules-updater\WinSweep_RulesDB_Updater.exe`.
+
+## Local rules database updater (WinSweep_RulesDB_Updater)
+
+`WinSweep_RulesDB_Updater` is a separate WinForms app that stays on this PC. It is not part of the WinSweep installer, portable ZIP or GitHub release. Publish it locally with:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\WinSweep_RulesDB_Updater\publish-local.ps1
+```
+
+The tool:
+
+- Fetches the current hosted rules database from `/api/rules` (or a cached copy when offline).
+- Searches and scrapes open-source cleaner rule sets: Winapp2.ini, BleachBit cleaner XML files, GitHub repositories with winapp2/CCleaner-style INI files, and public pages with Windows cleanup paths.
+- Turns only safe cache, temp, log and crash paths into candidates. Cookies, history, sign-in data, site storage, wildcard cache patterns and system folders are rejected. Registry keys become Caution, off-by-default rules. Leftover names need the same app name and go in as review candidates.
+- Reads WinSweep cleanup manifests (`%LOCALAPPDATA%\WinSweep\Backups` plus any folders you add in the tool, for example manifests copied from other devices). A rule cleaned two or more times with no errors or skipped files proves it safe and promotes a Safe, off-by-default cache rule to on by default. Rules confirmed by two independent source families also prove safe; forks of the same list do not count twice.
+- Stages a new rules database (`%LOCALAPPDATA%\WinSweep_RulesDB_Updater\stage`, version bumped, compacted and checked by the WinSweep safety policy).
+- Uploads nothing until you click **Approve and upload staged rules** and confirm. The upload goes to `/api/rules-publish` with a publish token. The endpoint checks the rules and commits the files and a new manifest to the website repository; the normal website deploy then publishes them.
+
+The publish endpoint needs Vercel environment variables `WINSWEEP_RULES_PUBLISH_TOKEN` (the token you enter in the tool) and `GITHUB_RULES_TOKEN` (a GitHub token with contents write access). The deploy workflow sets them from the repository secrets `WINSWEEP_RULES_PUBLISH_TOKEN` and `WINSWEEP_RULES_GITHUB_TOKEN` when present. The tool keeps its settings, cache, stage and log in `%LOCALAPPDATA%\WinSweep_RulesDB_Updater`.
 - `LICENSE` — exclusive copyright license for YS.
 - `AGENTS.md` — rules for coding agents, including the fixed build contract.

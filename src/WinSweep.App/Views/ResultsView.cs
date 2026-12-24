@@ -184,6 +184,7 @@ public sealed class ResultsView : UserControl
     private readonly ModernButton _cleanButton;
     private readonly ToolTip _tips = new();
     private readonly bool _isAdmin;
+    private readonly CleaningPreferences _preferences;
 
     private ScanReport? _report;
     private List<CleanItem> _visible = new();
@@ -193,9 +194,10 @@ public sealed class ResultsView : UserControl
 
     public event EventHandler? CleanRequested;
 
-    public ResultsView(bool isAdmin = true)
+    public ResultsView(bool isAdmin = true, CleaningPreferences? preferences = null)
     {
         _isAdmin = isAdmin;
+        _preferences = preferences ?? CleaningSelectionStore.Load();
         BackColor = Palette.Bg;
         DoubleBuffered = true;
 
@@ -362,14 +364,9 @@ public sealed class ResultsView : UserControl
     public void SetReport(ScanReport report)
     {
         _report = report;
-        // System items cannot be cleaned in standard mode. Leave them unchecked until the user picks them.
-        if (!_isAdmin)
-        {
-            foreach (var item in report.Items)
-            {
-                if (item.NeedsAdmin) item.Selected = false;
-            }
-        }
+        // Apply the user's saved check boxes. Unsaved items keep the rule default.
+        // In standard mode, system items stay unchecked until the user picks them.
+        CleaningSelectionStore.Apply(_preferences, report, _isAdmin);
         _suppressFilter = true;
         _search.Text = "";
         _riskSegment.SelectedIndex = 0;
@@ -420,7 +417,7 @@ public sealed class ResultsView : UserControl
                         item.FileCount = Math.Max(left, r.FilesSkipped);
                     }
                 }
-                item.Selected = item.DefaultSelected && (_isAdmin || !item.NeedsAdmin);
+                if (!_isAdmin && item.NeedsAdmin) item.Selected = false;
             }
             remaining.Add(item);
         }
@@ -444,8 +441,17 @@ public sealed class ResultsView : UserControl
                 case 3: if (!Categories.IsSensitive(item.Category) && item.Risk != RiskLevel.Safe) item.Selected = true; break; // Flagged skips opt-in sign-in and license data
             }
         }
+        RememberSelection();
         _grid.Invalidate();
         UpdateSelectionUi();
+    }
+
+    private void RememberSelection()
+    {
+        if (_report == null) return;
+        CleaningSelectionStore.Remember(_preferences, _report.Items, _isAdmin);
+        try { CleaningSelectionStore.Save(_preferences); }
+        catch (Exception ex) { AppPaths.WriteLog("Could not save cleaning selections: " + ex.Message); }
     }
 
     private void UpdateStats()
@@ -678,6 +684,7 @@ public sealed class ResultsView : UserControl
         {
             gr.Item.Selected = !gr.Item.Selected;
         }
+        RememberSelection();
         _grid.Invalidate();
         UpdateSelectionUi();
     }

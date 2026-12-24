@@ -40,7 +40,9 @@ internal static class Program
         Run("Update manifest, version compare and checksum", TestUpdates);
         Run("Scheduler settings and policy", TestSchedulerPolicy);
         Run("Scheduler selection and run", TestSchedulerRun);
+        Run("Cleaning selection and drive preferences", TestCleaningSelection);
         Run("Service pointer and service tick", TestServiceScheduler);
+        Run("Rules database updates and safety policy", TestRulesUpdate);
 
         Console.WriteLine();
         Console.WriteLine($"Passed: {_passed}  Failed: {_failed}");
@@ -1263,6 +1265,202 @@ internal static class Program
             }
             if (!string.IsNullOrEmpty(realDesktop)) Check(PathUtil.IsProtectedRoot(realDesktop), "current user's Desktop is protected again after the service run");
             if (!string.IsNullOrEmpty(realDocuments)) Check(PathUtil.IsProtectedRoot(realDocuments), "current user's Documents is protected again after the service run");
+        }
+        finally { SafeDelete(root); }
+    }
+
+    private static RuleDatabaseManifest MakeRulesManifest(string sourceDir, string version, bool useSha = true)
+    {
+        var manifest = new RuleDatabaseManifest { Version = version, Notes = "Fixture", Files = new List<RuleDatabaseFile>() };
+        foreach (var name in RuleFiles.All)
+        {
+            var file = Path.Combine(sourceDir, name);
+            var hash = UpdateService.ComputeSha256(file) ?? "";
+            manifest.Files.Add(new RuleDatabaseFile
+            {
+                Name = name,
+                Sha256 = useSha ? hash : "not-a-hash",
+                Size = File.Exists(file) ? new FileInfo(file).Length : 0,
+                Url = "/rules-db/files/" + name
+            });
+        }
+        return manifest;
+    }
+
+    private static CleanItem PrefItem(string ruleId, string category, string name, string location,
+        ItemKind kind, RiskLevel risk, bool defaultSelected, bool selected, bool needsAdmin = false) => new()
+    {
+        Id = Guid.NewGuid().ToString("N"), RuleId = ruleId, Category = category, Name = name, Location = location,
+        Kind = kind, Risk = risk, DefaultSelected = defaultSelected, Selected = selected, NeedsAdmin = needsAdmin
+    };
+
+    private static void TestCleaningSelection()
+    {
+        var root = NewTempDir("cleaningprefs");
+        try
+        {
+            var file = Path.Combine(root, "cleaning-selection.json");
+            var defaults = CleaningSelectionStore.Load(file);
+            Check(defaults.Items.Count == 0 && defaults.Drives.Count == 0, "cleaning preferences start empty");
+
+            var a = PrefItem("rule-a", Categories.AiCache, "Cache", "%LOCALAPPDATA%\\A\\cache", ItemKind.DirectoryContents, RiskLevel.Safe, true, true);
+            var b = PrefItem("rule-b", Categories.Registry, "Stale key", "HKCU\\Software\\B", ItemKind.RegistryKey, RiskLevel.Review, false, false);
+            var admin = PrefItem("rule-admin", Categories.WindowsTemp, "Windows temp", "C:\\Windows\\Temp", ItemKind.DirectoryContents, RiskLevel.Safe, true, true, needsAdmin: true);
+            var report = new ScanReport { Items = { a, b, admin } };
+            CleaningSelectionStore.Apply(defaults, report, isAdmin: false);
+            Check(a.Selected && !b.Selected && !admin.Selected, "rule defaults apply before any saved check box");
+
+            // The user unchecks a default-on item, checks a default-off item, and selects all items.
+            a.Selected = false;
+            b.Selected = true;
+            admin.Selected = true;
+            CleaningSelectionStore.Remember(defaults, report.Items, isAdmin: false);
+            CleaningSelectionStore.Save(defaults, file);
+            Check(File.Exists(file), "cleaning preferences are written to disk");
+
+            var loaded = CleaningSelectionStore.Load(file);
+            var a2 = PrefItem("rule-a", Categories.AiCache, "Cache", "%LOCALAPPDATA%\\A\\cache", ItemKind.DirectoryContents, RiskLevel.Safe, true, true);
+            var b2 = PrefItem("rule-b", Categories.Registry, "Stale key", "HKCU\\Software\\B", ItemKind.RegistryKey, RiskLevel.Review, false, false);
+            var admin2 = PrefItem("rule-admin", Categories.WindowsTemp, "Windows temp", "C:\\Windows\\Temp", ItemKind.DirectoryContents, RiskLevel.Safe, true, true, needsAdmin: true);
+            var report2 = new ScanReport { Items = { a2, b2, admin2 } };
+            CleaningSelectionStore.Apply(loaded, report2, isAdmin: false);
+            Check(!a2.Selected && b2.Selected && !admin2.Selected, "saved check boxes return after restart and a new scan");
+
+            var a3 = PrefItem("rule-a", Categories.AiCache, "Cache", "%LOCALAPPDATA%\\A\\cache", ItemKind.DirectoryContents, RiskLevel.Safe, true, true);
+            var b3 = PrefItem("rule-b", Categories.Registry, "Stale key", "HKCU\\Software\\B", ItemKind.RegistryKey, RiskLevel.Review, false, false);
+            var admin3 = PrefItem("rule-admin", Categories.WindowsTemp, "Windows temp", "C:\\Windows\\Temp", ItemKind.DirectoryContents, RiskLevel.Safe, true, true, needsAdmin: true);
+            CleaningSelectionStore.Apply(loaded, new ScanReport { Items = { a3, b3, admin3 } }, isAdmin: true);
+            Check(!a3.Selected && b3.Selected && admin3.Selected, "a saved admin item is selected again in administrator mode");
+
+            Check(CleaningSelectionStore.KeyFor(a) == CleaningSelectionStore.KeyFor(a2), "item key stays stable across scans and new item ids");
+            var lower = PrefItem("RULE-A", Categories.AiCache.ToUpperInvariant(), "CACHE", "%localappdata%\\a\\CACHE", ItemKind.DirectoryContents, RiskLevel.Safe, true, true);
+            Check(CleaningSelectionStore.KeyFor(lower) == CleaningSelectionStore.KeyFor(a), "item key ignores letter case");
+
+            // Returning an item to its rule default removes the override.
+            var reset = CleaningSelectionStore.Load(file);
+            a2.Selected = true;
+            b2.Selected = false;
+            admin2.Selected = false;
+            CleaningSelectionStore.Remember(reset, report2.Items, isAdmin: false);
+            Check(!reset.Items.ContainsKey(CleaningSelectionStore.KeyFor(a2)) && !reset.Items.ContainsKey(CleaningSelectionStore.KeyFor(b2)), "a check box returned to default is not stored as an override");
+
+            // Large reports keep only a limited number of saved overrides.
+            var many = Enumerable.Range(0, 6).Select(i => PrefItem("rule-x", Categories.AppLogs, "Log " + i, "C:\\Logs\\" + i, ItemKind.Files, RiskLevel.Review, false, true)).ToList();
+            var capped = new CleaningPreferences();
+            CleaningSelectionStore.Remember(capped, many, isAdmin: true, maxItems: 3);
+            Check(capped.Items.Count == 3, "saved check box overrides are capped");
+
+            // Disk check boxes.
+            var drivePrefs = new CleaningPreferences();
+            Check(CleaningSelectionStore.GetDriveChecked(drivePrefs, "C:\\"), "a disk with no saved state starts checked");
+            CleaningSelectionStore.SetDrives(drivePrefs, new[] { ("C:\\", false), ("D:\\", true) });
+            CleaningSelectionStore.Save(drivePrefs, file);
+            var driveReloaded = CleaningSelectionStore.Load(file);
+            Check(!CleaningSelectionStore.GetDriveChecked(driveReloaded, "C:\\") && CleaningSelectionStore.GetDriveChecked(driveReloaded, "d:\\") && CleaningSelectionStore.GetDriveChecked(driveReloaded, "E:\\"), "disk check boxes round-trip and a new disk starts checked");
+
+            File.WriteAllText(file, "{not json");
+            var broken = CleaningSelectionStore.Load(file);
+            Check(broken.Items.Count == 0 && broken.Drives.Count == 0, "broken cleaning preferences fall back to rule defaults");
+        }
+        finally { SafeDelete(root); }
+    }
+
+    private static void TestRulesUpdate()
+    {
+        var root = NewTempDir("rulesupdate");
+        try
+        {
+            var source = Path.Combine(root, "source");
+            Directory.CreateDirectory(source);
+            foreach (var name in RuleFiles.All)
+                File.Copy(Path.Combine(RulesDir, name), Path.Combine(source, name));
+            var manifest = MakeRulesManifest(source, "1.0.1");
+            var json = RulesUpdateService.BuildManifestJson("1.0.1", "Fixture notes", new DateTime(2026, 12, 24, 12, 0, 0, DateTimeKind.Utc),
+                manifest.Files.ToDictionary(f => f.Name, f => (f.Size ?? 0, f.Sha256 ?? "")));
+            var parsed = RulesUpdateService.ParseManifest(json);
+            Check(parsed != null && parsed.Version == "1.0.1" && parsed.Files.Count == RuleFiles.All.Length, "rules manifest parses all six files");
+            Check(parsed != null && parsed.Files.All(f => UpdateService.IsSha256Hex(f.Sha256)), "rules manifest has a SHA-256 for each file");
+            Check(RulesUpdateService.IsNewer("1.0.0", "1.0.1"), "1.0.1 is newer than 1.0.0");
+            Check(!RulesUpdateService.IsNewer("1.0.1", "1.0.1"), "same rules version is not newer");
+            Check(!RulesUpdateService.IsNewer("1.0.1", "1.0.0"), "older rules version is not newer");
+
+            Check(RulesUpdateService.ParseManifest("{\"version\":\"1.0.1\",\"files\":[]}") == null, "rules manifest without files is rejected");
+            var missing = MakeRulesManifest(source, "1.0.1");
+            missing.Files.RemoveAll(f => f.Name == RuleFiles.BrowserRules);
+            Check(!RulesUpdateService.ValidateManifestFiles(missing, out _), "rules manifest missing a required file is rejected");
+            var badHash = MakeRulesManifest(source, "1.0.1", useSha: false);
+            Check(!RulesUpdateService.ValidateManifestFiles(badHash, out _), "rules manifest with a bad checksum is rejected");
+            var unknown = MakeRulesManifest(source, "1.0.1");
+            unknown.Files.Add(new RuleDatabaseFile { Name = "evil.bat", Sha256 = new string('a', 64), Size = 1 });
+            Check(!RulesUpdateService.ValidateManifestFiles(unknown, out _), "rules manifest with an unknown file is rejected");
+
+            var feed = "https://winsweep.vercel.app/api/rules";
+            Check(RulesUpdateService.ResolveFileUrl(feed, manifest.Files[0]) == "https://winsweep.vercel.app/rules-db/files/" + manifest.Files[0].Name, "relative rules file link resolves against the feed");
+            Check(RulesUpdateService.ResolveFileUrl(feed, new RuleDatabaseFile { Name = "x", Url = "https://winsweep.vercel.app/rules-db/files/x" }) == "https://winsweep.vercel.app/rules-db/files/x", "absolute rules file link is kept");
+
+            var targetRules = Path.Combine(root, "rules");
+            var backups = Path.Combine(root, "backups");
+            var versionFile = Path.Combine(root, "rules-version.json");
+            Directory.CreateDirectory(targetRules);
+            foreach (var name in RuleFiles.All)
+                File.Copy(Path.Combine(RulesDir, name), Path.Combine(targetRules, name));
+            Check(RuleDatabaseVersionStore.Load(versionFile).Version == RulesUpdateService.BundledRulesVersion, "missing rules version file falls back to the bundled rules version");
+
+            // Change one valid rule so the applied files differ from the old copy.
+            var cleanupSource = Path.Combine(source, RuleFiles.PathRules);
+            File.AppendAllText(cleanupSource, "learned-fixture\tApplication Logs & Temp\tLearned fixture cache\tDirectory\t%LOCALAPPDATA%\\FixtureApp\\Cache\tSafe\tfalse\t0\tfalse\t0\tFixture.\n");
+            manifest = MakeRulesManifest(source, "1.0.1");
+            var applied = RulesUpdateService.ApplyFromDirectory(manifest, source, targetRules, backups, versionFile, feed);
+            Check(applied.Version == "1.0.1" && applied.Files.Count == RuleFiles.All.Length, "rules update reports the new version and all files");
+            Check(applied.BackupDir != null && Directory.Exists(applied.BackupDir) && File.Exists(Path.Combine(applied.BackupDir, RuleFiles.PathRules)), "rules update backs up the old rules first");
+            Check(!File.ReadAllText(Path.Combine(applied.BackupDir!, RuleFiles.PathRules)).Contains("learned-fixture"), "backup keeps the old rules without the new rule");
+            Check(File.ReadAllText(Path.Combine(targetRules, RuleFiles.PathRules)).Contains("learned-fixture"), "new rules file was installed");
+            var stored = RuleDatabaseVersionStore.Load(versionFile);
+            Check(stored.Version == "1.0.1" && stored.Notes == "Fixture" && stored.Source == feed, "rules version file records the installed version");
+            Check(RuleLoader.Load(targetRules).Warnings.Count == 0, "installed rules load without warnings");
+
+            // Unsafe downloads must be refused and must not touch the installed rules.
+            var unsafeSource = Path.Combine(root, "unsafe");
+            Directory.CreateDirectory(unsafeSource);
+            foreach (var name in RuleFiles.All)
+                File.Copy(Path.Combine(source, name), Path.Combine(unsafeSource, name));
+            File.AppendAllText(Path.Combine(unsafeSource, RuleFiles.PathRules),
+                "forced-sensitive\tSign-in, License & Keys\tForced sign-in\tDirectory\t%USERPROFILE%\\.ssh\tSafe\ttrue\t0\tfalse\t0\tUnsafe fixture.\n");
+            var unsafeManifest = MakeRulesManifest(unsafeSource, "1.0.2");
+            bool rejected = false;
+            try { RulesUpdateService.ApplyFromDirectory(unsafeManifest, unsafeSource, targetRules, backups, versionFile, feed); }
+            catch (InvalidDataException) { rejected = true; }
+            Check(rejected, "rules update with a default-on sign-in rule is rejected");
+            Check(RuleDatabaseVersionStore.Load(versionFile).Version == "1.0.1" && !File.ReadAllText(Path.Combine(targetRules, RuleFiles.PathRules)).Contains("forced-sensitive"), "rejected rules update leaves the installed rules unchanged");
+
+            var browserSource = Path.Combine(root, "browser-unsafe");
+            Directory.CreateDirectory(browserSource);
+            foreach (var name in RuleFiles.All)
+                File.Copy(Path.Combine(source, name), Path.Combine(browserSource, name));
+            File.AppendAllText(Path.Combine(browserSource, RuleFiles.BrowserRules),
+                "learned-cookies\tGoogle Chrome\tBrowser Cleaning\tCookies\tFiles\t%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\\Cookies\tSafe\ttrue\t0\tfalse\t0\tUnsafe fixture.\n");
+            var browserManifest = MakeRulesManifest(browserSource, "1.0.2");
+            rejected = false;
+            try { RulesUpdateService.ApplyFromDirectory(browserManifest, browserSource, targetRules, backups, versionFile, feed); }
+            catch (InvalidDataException) { rejected = true; }
+            Check(rejected, "rules update with a browser cookies rule is rejected");
+
+            var tampered = MakeRulesManifest(source, "1.0.2");
+            tampered.Files[0].Sha256 = new string('0', 64);
+            rejected = false;
+            try { RulesUpdateService.ApplyFromDirectory(tampered, source, targetRules, backups, versionFile, feed); }
+            catch (InvalidDataException) { rejected = true; }
+            Check(rejected, "rules update with a wrong checksum is rejected before any file is replaced");
+
+            File.WriteAllText(versionFile, "{not json");
+            Check(RuleDatabaseVersionStore.Load(versionFile).Version == RulesUpdateService.BundledRulesVersion, "broken rules version file falls back to the bundled version");
+
+            var settingsPath = Path.Combine(root, "settings.json");
+            var defaults = UpdateSettingsStore.Load(settingsPath);
+            Check(defaults.AutoUpdateRules, "automatic rules updates are on by default");
+            UpdateSettingsStore.Save(new UpdateSettings { AutoUpdateRules = false, LastNotifiedRulesVersion = "1.0.1" }, settingsPath);
+            var reloaded = UpdateSettingsStore.Load(settingsPath);
+            Check(!reloaded.AutoUpdateRules && reloaded.LastNotifiedRulesVersion == "1.0.1" && reloaded.AutoUpdate, "rules update settings round-trip without changing app update settings");
         }
         finally { SafeDelete(root); }
     }

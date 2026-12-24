@@ -18,6 +18,7 @@ public sealed class MainForm : Form
     private readonly NavButton _navClean, _navBackups, _navScheduler, _navRules, _navAbout;
     private readonly CleanView _cleanView;
     private readonly UpdateCoordinator _updates;
+    private readonly RulesUpdateCoordinator _rulesUpdates;
     private readonly SchedulerCoordinator _scheduler;
     private readonly bool _startInBackground;
     private AboutView? _aboutView;
@@ -130,6 +131,7 @@ public sealed class MainForm : Form
         _host = new Panel { Dock = DockStyle.Fill, BackColor = Palette.Bg, Margin = Padding.Empty };
         _cleanView = new CleanView(_services) { Dock = DockStyle.Fill };
         _updates = new UpdateCoordinator(ExitForUpdate, CanAutoUpdateNow);
+        _rulesUpdates = new RulesUpdateCoordinator(RestartForRulesUpdate, CanRulesUpdateNow);
         _scheduler = new SchedulerCoordinator(_services, CanSchedulerRunNow);
         _services.Scheduler = _scheduler;
         _scheduler.StateChanged += UpdateTray;
@@ -173,7 +175,7 @@ public sealed class MainForm : Form
         }
         else if (index == 3 && _rulesView == null)
         {
-            _rulesView = new RulesView(_services) { Dock = DockStyle.Fill, Visible = false };
+            _rulesView = new RulesView(_services, _rulesUpdates) { Dock = DockStyle.Fill, Visible = false };
             _host.Controls.Add(_rulesView);
             created = true;
         }
@@ -240,6 +242,8 @@ public sealed class MainForm : Form
             var removed = UpdateService.CleanupDownloadedInstallers();
             if (removed > 0)
                 AppPaths.WriteLog($"Removed {removed} downloaded update file(s) after restart.");
+            await _rulesUpdates.CheckAsync(manual: false);
+            if (_rulesUpdates.RestartInitiated) return;
             await _updates.CheckAsync(manual: false);
             if (!_updates.UpdateAvailable || _updates.InstallInitiated) return;
             var version = _updates.Latest?.Version ?? "new";
@@ -264,13 +268,41 @@ public sealed class MainForm : Form
         }
     }
 
-    private bool CanAutoUpdateNow() => !_autoUpdateExit && !_cleanView.IsCleaning && !_cleanView.IsScanning && !_scheduler.IsRunning;
+    private bool CanAutoUpdateNow() => !_autoUpdateExit && !_exitRequested && !_cleanView.IsCleaning && !_cleanView.IsScanning && !_scheduler.IsRunning && !_updates.IsBusy;
 
-    private bool CanSchedulerRunNow() => !_autoUpdateExit && !_exitRequested && !_cleanView.IsCleaning && !_cleanView.IsScanning && !_updates.IsBusy;
+    private bool CanRulesUpdateNow() => !_autoUpdateExit && !_exitRequested && !_cleanView.IsCleaning && !_cleanView.IsScanning && !_scheduler.IsRunning && !_updates.IsBusy;
+
+    private bool CanSchedulerRunNow() => !_autoUpdateExit && !_exitRequested && !_cleanView.IsCleaning && !_cleanView.IsScanning && !_updates.IsBusy && !_rulesUpdates.IsBusy;
 
     private void ExitForUpdate()
     {
         _autoUpdateExit = true;
+        Application.Exit();
+    }
+
+    /// <summary>Starts a new WinSweep process after a rules update so the new rules load, then closes this one.</summary>
+    private void RestartForRulesUpdate()
+    {
+        _autoUpdateExit = true;
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (!string.IsNullOrWhiteSpace(exe))
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = true };
+                if (string.Equals(Path.GetFileNameWithoutExtension(exe), "dotnet", StringComparison.OrdinalIgnoreCase))
+                {
+                    var dll = Path.Combine(AppContext.BaseDirectory, "WinSweep.dll");
+                    if (File.Exists(dll)) psi.Arguments = $"\"{dll}\"";
+                }
+                if (_startInBackground) psi.Arguments = (psi.Arguments + " --background").Trim();
+                System.Diagnostics.Process.Start(psi);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppPaths.WriteLog("Restart after rules update failed: " + ex);
+        }
         Application.Exit();
     }
 

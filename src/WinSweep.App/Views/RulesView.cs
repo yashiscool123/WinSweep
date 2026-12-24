@@ -2,6 +2,7 @@ using WinSweep.App.Controls;
 using WinSweep.App.Dialogs;
 using WinSweep.App.Theme;
 using WinSweep.Core.Models;
+using WinSweep.Core.Updates;
 using WinSweep.Core.Utilities;
 
 namespace WinSweep.App.Views;
@@ -10,19 +11,25 @@ namespace WinSweep.App.Views;
 public sealed class RulesView : UserControl
 {
     private readonly AppServices _services;
+    private readonly RulesUpdateCoordinator _rulesUpdates;
     private readonly Label _title, _subtitle, _infoLabel, _footer;
-    private readonly ModernButton _openFolderButton, _restoreButton;
+    private readonly Label _rulesVersionLabel, _rulesStatusLabel;
+    private readonly ModernButton _openFolderButton, _restoreButton, _rulesCheckButton;
+    private readonly CheckBox _rulesAutoCheck;
     private readonly Panel _header;
+    private readonly Panel _updateBar;
     private readonly Panel _toolbar;
+    private bool _syncingRules;
     private readonly SegmentControl _segment;
     private readonly CardPanel _gridCard;
     private readonly BufferedGrid _grid;
     private readonly Label _emptyLabel;
     private RuleSet _rules = new();
 
-    public RulesView(AppServices services)
+    public RulesView(AppServices services, RulesUpdateCoordinator rulesUpdates)
     {
         _services = services;
+        _rulesUpdates = rulesUpdates;
         BackColor = Palette.Bg;
         DoubleBuffered = true;
 
@@ -31,12 +38,13 @@ public sealed class RulesView : UserControl
             Dock = DockStyle.Fill,
             BackColor = Palette.Bg,
             ColumnCount = 1,
-            RowCount = 4,
+            RowCount = 5,
             Padding = new Padding(Palette.S(this, 28), Palette.S(this, 18), Palette.S(this, 28), Palette.S(this, 20)),
             Margin = Padding.Empty
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 72));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
@@ -51,6 +59,29 @@ public sealed class RulesView : UserControl
         _restoreButton.Click += (_, _) => RestoreDefaults();
         _header.Controls.AddRange(new Control[] { _title, _subtitle, _openFolderButton, _restoreButton });
         _header.Resize += (_, _) => LayoutHeader();
+
+        // Separate rules database update bar.
+        _updateBar = new Panel { Dock = DockStyle.Fill, BackColor = Palette.Bg, Margin = Padding.Empty };
+        _rulesVersionLabel = new Label { AutoSize = false, BackColor = Palette.Bg, ForeColor = Palette.Text, Font = UiFont.BodyBold, Text = "Rules database", AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
+        _rulesStatusLabel = new Label { AutoSize = false, BackColor = Palette.Bg, ForeColor = Palette.TextMuted, Font = UiFont.Small, Text = _rulesUpdates.StatusText, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
+        _rulesAutoCheck = new CheckBox
+        {
+            Text = "Update rules automatically",
+            AutoSize = false,
+            BackColor = Palette.Bg,
+            ForeColor = Palette.Text,
+            Font = UiFont.Body,
+            FlatStyle = FlatStyle.Standard,
+            UseMnemonic = false
+        };
+        _rulesCheckButton = new ModernButton { Text = "Check for rules updates", Style = ModernButtonStyle.Secondary, Icon = IconKind.Download, Width = 196, Height = 36, BackColor = Palette.Bg };
+        _rulesCheckButton.Click += RulesCheckButton_Click;
+        _rulesAutoCheck.CheckedChanged += (_, _) =>
+        {
+            if (!_syncingRules) _rulesUpdates.AutoUpdateRules = _rulesAutoCheck.Checked;
+        };
+        _updateBar.Controls.AddRange(new Control[] { _rulesVersionLabel, _rulesStatusLabel, _rulesAutoCheck, _rulesCheckButton });
+        _updateBar.Resize += (_, _) => LayoutUpdateBar();
 
         // Toolbar.
         _toolbar = new Panel { Dock = DockStyle.Fill, BackColor = Palette.Bg, Margin = Padding.Empty };
@@ -103,16 +134,21 @@ public sealed class RulesView : UserControl
         };
 
         root.Controls.Add(_header, 0, 0);
-        root.Controls.Add(_toolbar, 0, 1);
-        root.Controls.Add(_gridCard, 0, 2);
-        root.Controls.Add(_footer, 0, 3);
+        root.Controls.Add(_updateBar, 0, 1);
+        root.Controls.Add(_toolbar, 0, 2);
+        root.Controls.Add(_gridCard, 0, 3);
+        root.Controls.Add(_footer, 0, 4);
         Controls.Add(root);
+
+        _rulesUpdates.StateChanged += SyncRulesUpdate;
+        SyncRulesUpdate();
     }
 
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
         LayoutHeader();
+        LayoutUpdateBar();
         LayoutToolbar();
         if (Visible) RefreshData();
     }
@@ -120,7 +156,71 @@ public sealed class RulesView : UserControl
     protected override void OnVisibleChanged(EventArgs e)
     {
         base.OnVisibleChanged(e);
-        if (Visible && IsHandleCreated) RefreshData();
+        if (Visible && IsHandleCreated)
+        {
+            _rulesUpdates.RefreshVersion();
+            RefreshData();
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _rulesUpdates.StateChanged -= SyncRulesUpdate;
+        base.Dispose(disposing);
+    }
+
+    private void LayoutUpdateBar()
+    {
+        if (_updateBar == null || _rulesCheckButton == null) return;
+        int S(int px) => Palette.S(this, px);
+        int w = _updateBar.ClientSize.Width;
+        int h = _updateBar.ClientSize.Height;
+        int y = Math.Max(0, (h - S(30)) / 2);
+        int versionW = S(190), autoW = S(190), buttonW = S(196), gap = S(10);
+        _rulesVersionLabel.SetBounds(0, y, versionW, S(30));
+        _rulesAutoCheck.SetBounds(versionW + gap, y, autoW, S(30));
+        _rulesCheckButton.Size = new Size(buttonW, S(36));
+        _rulesCheckButton.Location = new Point(Math.Max(0, w - buttonW), Math.Max(0, (h - S(36)) / 2));
+        int statusX = versionW + autoW + gap * 2;
+        _rulesStatusLabel.SetBounds(statusX, y, Math.Max(20, w - statusX - buttonW - gap), S(30));
+    }
+
+    private void SyncRulesUpdate()
+    {
+        if (IsDisposed) return;
+        if (InvokeRequired)
+        {
+            try { BeginInvoke(new Action(SyncRulesUpdate)); } catch { }
+            return;
+        }
+        _syncingRules = true;
+        try
+        {
+            _rulesVersionLabel.Text = $"Rules database v{_rulesUpdates.CurrentVersion}";
+            _rulesStatusLabel.Text = _rulesUpdates.StatusText;
+            _rulesStatusLabel.ForeColor = _rulesUpdates.HasError ? Palette.Amber : (_rulesUpdates.UpdateAvailable || _rulesUpdates.IsBusy) ? Palette.Accent : Palette.TextMuted;
+            _rulesCheckButton.Enabled = !_rulesUpdates.IsBusy;
+            _rulesCheckButton.Text = _rulesUpdates.IsBusy ? "Checking rules…" : "Check for rules updates";
+            _rulesAutoCheck.Enabled = !_rulesUpdates.IsBusy;
+            _rulesAutoCheck.Checked = _rulesUpdates.AutoUpdateRules;
+        }
+        finally
+        {
+            _syncingRules = false;
+        }
+        LayoutUpdateBar();
+    }
+
+    private async void RulesCheckButton_Click(object? sender, EventArgs e)
+    {
+        if (_rulesUpdates.IsBusy) return;
+        await _rulesUpdates.CheckAsync(manual: true);
+        if (!_rulesUpdates.HasError && !_rulesUpdates.UpdateAvailable && !_rulesUpdates.RestartInitiated && IsHandleCreated)
+        {
+            MessageBox.Show(FindForm(),
+                $"The rules database is up to date.\n\nYou have rules version {_rulesUpdates.CurrentVersion}.",
+                "Rules database update", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
     }
 
     private void LayoutHeader()
@@ -161,7 +261,7 @@ public sealed class RulesView : UserControl
             _rules = new RuleSet();
         }
 
-        string info = $"{_rules.PathRules.Count} file rules  ·  {_rules.BrowserRules.Count} browser rules  ·  {_rules.RegistryRules.Count} registry rules  ·  {_rules.LeftoverRules.Count} leftover rules  ·  {_rules.AiKeywords.Count} AI keywords  ·  {_rules.Aliases.Count} aliases";
+        string info = $"Rules v{_rulesUpdates.CurrentVersion}  ·  {_rules.PathRules.Count} file rules  ·  {_rules.BrowserRules.Count} browser rules  ·  {_rules.RegistryRules.Count} registry rules  ·  {_rules.LeftoverRules.Count} leftover rules  ·  {_rules.AiKeywords.Count} AI keywords  ·  {_rules.Aliases.Count} aliases";
         if (_rules.Warnings.Count > 0) info += $"  ·  {_rules.Warnings.Count} warning(s): {_rules.Warnings[0]}";
         _infoLabel.Text = info;
         _infoLabel.ForeColor = _rules.Warnings.Count > 0 ? Palette.Amber : Palette.TextMuted;

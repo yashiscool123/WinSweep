@@ -233,10 +233,18 @@ public class DriveChip : Button
         set { _drive = value; Invalidate(); }
     }
 
+    public event EventHandler? CheckedChanged;
+
     public bool Checked
     {
         get => _checked;
-        set { if (_checked != value) { _checked = value; Invalidate(); } }
+        set
+        {
+            if (_checked == value) return;
+            _checked = value;
+            Invalidate();
+            CheckedChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     public DriveChip()

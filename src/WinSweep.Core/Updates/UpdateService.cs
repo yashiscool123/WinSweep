@@ -36,6 +36,8 @@ public sealed class UpdateSettings
 {
     public bool AutoUpdate { get; set; } = true;
     public string? LastNotifiedVersion { get; set; }
+    public bool AutoUpdateRules { get; set; } = true;
+    public string? LastNotifiedRulesVersion { get; set; }
 }
 
 public static class UpdateSettingsStore

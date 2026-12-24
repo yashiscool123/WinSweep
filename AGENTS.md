@@ -37,6 +37,13 @@ add third-party packages unless the user asks. Keep memory and CPU use low.
 - **Conservative default selection.** Only rules that are `Safe`, `DefaultOn=true`, and not in
   `Sign-in, License & Keys` are selected after a scan. History, models, drivers, installers, DISM,
   leftovers and registry history stay opt-in.
+- **User check boxes are saved.** Disk check boxes and scan result check boxes (single item,
+  category group, Recommended/All/None/Flagged) are stored in
+  `%LOCALAPPDATA%\WinSweep\cleaning-selection.json` by `CleaningSelectionStore`. Saved choices apply
+  on the next scan and after an app restart; items without a saved choice use the rule default.
+  Saving a choice never changes a rule default, the rule files or the scheduler selection. In
+  standard mode, items that need administrator rights stay unchecked until the app runs as
+  administrator; a saved admin-mode choice is kept for that mode.
 - **File deletion is permanent.** Files do not go to the Recycle Bin. Locked or in-use files are
   skipped. Keep age gates working (`MinAgeHours`).
 - **Running mode.** The app starts in standard mode (`asInvoker`). Administrator-only items are
@@ -48,8 +55,17 @@ add third-party packages unless the user asks. Keep memory and CPU use low.
   `DefaultOn=false`. The scanner must refuse a leftover rule that is selected by default.
 - **Local cleanup, no telemetry.** No telemetry or analytics. All app data stays in
   `%LOCALAPPDATA%\WinSweep`. The only network calls are the update check to
-  `https://winsweep.vercel.app/api/update` and the installer download from the official GitHub
-  release. Both send no personal data. See `website/privacy.html`.
+  `https://winsweep.vercel.app/api/update`, the rules database check to
+  `https://winsweep.vercel.app/api/rules`, the rules file download from
+  `https://winsweep.vercel.app/rules-db/files/` and the installer download from the official GitHub
+  release. None of them send personal data. The local-only `WinSweep_RulesDB_Updater` uploads rules
+  to `https://winsweep.vercel.app/api/rules-publish` only when the user approves the upload and
+  confirms in the tool. See `website/privacy.html`.
+- **Rules database updates are separate and always restart the app.** A downloaded rules update
+  must pass `RuleDatabasePolicy.Validate`, back up the old rules to `Backups\rules-*`, replace all
+  six files and restart WinSweep so the new rules are loaded. Never apply a rules update that
+  fails checksum or policy checks. Browser database rules stay Safe, DefaultOn=true and cache-only;
+  sign-in/license/key rules stay Caution and off by default; leftover rules stay off by default.
 - **The scheduler and Windows service are opt-in.** `SchedulerSettings.Enabled` is `false` by
   default and `UseWindowsService` is `false` by default. A scheduled run cleans only pre-marked
   entries: `DefaultSelected`, `Risk == Safe`, never `Sign-in, License & Keys`, never leftovers,
@@ -169,11 +185,14 @@ src\WinSweep.Core\
 
 src\WinSweep.Core\
   Updates\UpdateService.cs      update feed parse, version compare, checksum, installer download
+  Updates\RulesUpdateService.cs rules feed manifest, safety policy, download/verify/backup/apply, rules version store
+  Utilities\CleaningSelectionStore.cs saved disk and scan-result check boxes (cleaning-selection.json)
 
 src\WinSweep.App\
   Program.cs                    startup, UI setup, bundled rule copy, error handling
   MainForm.cs                   window, sidebar, page hosting, admin banner, startup update check
   UpdateCoordinator.cs          update state, auto-update setting, verified installer run
+  RulesUpdateCoordinator.cs     separate rules check, apply, auto setting, restart after a rules update
   SchedulerCoordinator.cs       scheduler settings, timer, tray runs, service install/remove helpers
   ServiceMode.cs                --service host and elevated --service-install/--service-remove helpers
   Views\HeroPanel.cs            landing page and disks
@@ -206,6 +225,9 @@ scripts\new-codesign-cert.ps1  makes the local self-signed signing certificate
 website\index.html            homepage: features, download, about, credits, copyright
 website\privacy.html          privacy policy
 website\api\update.js         Vercel update feed (latest GitHub release manifest, static fallback)
+website\api\rules.js          Vercel rules database feed (manifest of the hosted rules files)
+website\api\rules-publish.js  approval-only rules publish endpoint: validates rules and commits files + manifest to the website repo
+website\rules-db\             hosted rules database: manifest.json and files\ (six rule files, SHA-256 checked)
 website\update.json           static fallback manifest
 website\app.js, styles.css    site script and theme
 LICENSE                       exclusive copyright license for YS
@@ -268,7 +290,38 @@ LICENSE                       exclusive copyright license for YS
   keeps `bin`, `obj`, `build`, `dist` and `signing` (the local `.pfx`) out of Git.
 - Do not delete or change existing user backups, rules or app data outside a controlled test.
 
-## 9. Known limits (v1.4.0)
+## 9. Rules database updates and local updater
+
+- Rules and app versions update separately. `rules-version.json` in `%LOCALAPPDATA%\WinSweep`
+  holds the installed rules version; the bundled version is `RulesUpdateService.BundledRulesVersion`
+  and the hosted manifest is `website\rules-db\manifest.json` (start at `1.0.0`). Bump the hosted
+  manifest only through the publish endpoint or the updater tool; the app rejects an unknown,
+  missing or duplicate file, a bad SHA-256, a link to another host, or a manifest that fails
+  `RuleDatabasePolicy`.
+- After a successful rules update the app copies old rules to `Backups\rules-<timestamp>`, installs
+  the files, writes `rules-version.json` and always restarts itself. The restart sends no prompt.
+- The Rule database page has **Check for rules updates** and **Update rules automatically**
+  (`UpdateSettings.AutoUpdateRules`, on by default). The startup check runs before the app update
+  check; the scheduler does not run while a rules update is in progress.
+- `WinSweep_RulesDB_Updater` is a local-only WinForms tool in `tools\WinSweep_RulesDB_Updater`
+  (gitignored, not in `WinSweep.sln` or any app release) and is published locally to
+  `dist-rules-updater\WinSweep_RulesDB_Updater.exe` with `tools\WinSweep_RulesDB_Updater\publish-local.ps1`.
+  It searches Winapp2.ini, BleachBit cleaners, GitHub rule-set repositories and public pages,
+  learns safe candidates through `CandidatePolicy`, reads cleanup manifests to prove rules safe,
+  promotes Safe off-by-default cache rules after two clean runs with no errors/skips, stages a
+  versioned database and uploads only after the user clicks **Approve and upload** and confirms.
+  - `website/api/rules-publish.js` needs Vercel env `WINSWEEP_RULES_PUBLISH_TOKEN` and
+    `GITHUB_RULES_TOKEN`. The deploy workflow sets them from repository secrets
+    `WINSWEEP_RULES_PUBLISH_TOKEN` and `WINSWEEP_RULES_GITHUB_TOKEN`. The endpoint validates the
+    six files, rejects non-newer versions, and commits them + `manifest.json` to `main` with the
+    GitHub Git Data API; the normal website deploy then serves the new rules.
+  - Self-test for the local tool: `WinSweep_RulesDB_Updater.exe --self-test`. Headless staging:
+    `WinSweep_RulesDB_Updater.exe --scan [--manifests <folder>] [--base-rules <folder>] [--stage <folder>]`.
+    `--scan` never uploads.
+- Do not put `tools\` or `dist-rules-updater\` back into Git or the app release. Do not upload
+  staged rules without the user's approval.
+
+## 10. Known limits (v1.5.0)
 
 - Tested in standard mode with synthetic fixtures and UIA checks. Admin mode is not covered by
   automated UI tests; test it by hand when admin-mode code changes.
@@ -289,7 +342,7 @@ LICENSE                       exclusive copyright license for YS
   window keeps it in the tray when the scheduler or the tray option is on; the tray menu exits.
   `--background` starts the app hidden in the tray.
 - Portable and installed builds both use `%LOCALAPPDATA%\WinSweep` for rules, backups and logs.
-- Version `1.4.0` lives in `WinSweep.App.csproj` (`Version`), `FileVersion` and
+- Version `1.5.0` lives in `WinSweep.App.csproj` (`Version`), `FileVersion` and
   `AppPaths.VersionLabel`; the release script rejects a mismatch.
 - Website deploys run on pushes to `main` that change `website/**` and on manual dispatch
   (`.github/workflows/deploy-website.yml`). The workflow runs `vercel pull --environment=production`
