@@ -5,14 +5,14 @@
   "files": [
     {
       "name": "cleanup-rules.tsv",
-      "sha256": "9d0a88e1e3384f6087c6ff57153afb4a354cf2f2102da5672ec5378f29047fe0",
-      "size": 43399,
+      "sha256": "45300072df04055b959a59d4e0505a706dac07658f0abf922b3035b8fe05d044",
+      "size": 43287,
       "url": "/rules-db/files/cleanup-rules.tsv"
     },
     {
       "name": "registry-rules.tsv",
-      "sha256": "d5ff435139bfcc2beb58f1527e4207b11d8a24efb4a22030a00ec2ab4efe07b8",
-      "size": 14211,
+      "sha256": "fde66a4228aca94d9119412179e1043e9f75dbd139b37f88e9b1801f9b1f986c",
+      "size": 14156,
       "url": "/rules-db/files/registry-rules.tsv"
     },
     {
@@ -23,8 +23,8 @@
     },
     {
       "name": "leftover-rules.tsv",
-      "sha256": "011b97a01554e65feb0b84bf8f0cd580195f761dbd927f5c471907b5f6bc113c",
-      "size": 26320,
+      "sha256": "7ee96fbcf7e79de6ab283cf4a5c752694e660318603908e09d4ba70ee1b45625",
+      "size": 25929,
       "url": "/rules-db/files/leftover-rules.tsv"
     },
     {
