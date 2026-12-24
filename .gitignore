@@ -4,6 +4,10 @@ obj/
 build/
 dist/
 
+# Local-only rules database updater and its local publish output
+/tools/WinSweep_RulesDB_Updater/
+/dist-rules-updater/
+
 # Local code-signing certificate (never commit)
 signing/
 

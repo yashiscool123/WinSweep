@@ -50,6 +50,19 @@ jobs:
         working-directory: website
         run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
 
+      - name: Configure rules database publish secrets in Vercel
+        working-directory: website
+        env:
+          RULES_PUBLISH_TOKEN: ${{ secrets.WINSWEEP_RULES_PUBLISH_TOKEN }}
+          RULES_GITHUB_TOKEN: ${{ secrets.WINSWEEP_RULES_GITHUB_TOKEN }}
+        run: |
+          if [ -n "$RULES_PUBLISH_TOKEN" ]; then
+            vercel env add WINSWEEP_RULES_PUBLISH_TOKEN production --force --yes --token="$VERCEL_TOKEN" --value "$RULES_PUBLISH_TOKEN"
+          fi
+          if [ -n "$RULES_GITHUB_TOKEN" ]; then
+            vercel env add GITHUB_RULES_TOKEN production --force --yes --token="$VERCEL_TOKEN" --value "$RULES_GITHUB_TOKEN"
+          fi
+
       - name: Deploy to production
         working-directory: website
         run: vercel deploy --prod --yes --token="$VERCEL_TOKEN"

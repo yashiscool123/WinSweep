@@ -34,7 +34,7 @@
       <p class="updated">Effective date: December 24, 2026 · Applies to the WinSweep AI Cleaner app and https://winsweep.vercel.app</p>
 
       <div class="box">
-        <p style="margin:0;color:var(--text)"><strong>Short version:</strong> WinSweep does not collect telemetry, analytics or personal data. The app stores its rules, backups and logs only on your PC. The website sets no cookies and runs no analytics. The app makes one kind of network request: an update check to this website.</p>
+        <p style="margin:0;color:var(--text)"><strong>Short version:</strong> WinSweep does not collect telemetry, analytics or personal data. The app stores its rules, backups and logs only on your PC. The website sets no cookies and runs no analytics. The app makes network requests only to check for app updates and for separate rules database updates on this website.</p>
       </div>
 
       <h2>1. Who we are</h2>
@@ -54,7 +54,8 @@
       <p>WinSweep keeps its data in <code>%LOCALAPPDATA%\WinSweep</code> on your computer. This includes:</p>
       <ul>
         <li><code>Rules</code>: your copy of the rule database.</li>
-        <li><code>Backups</code>: Registry backup files (<code>.reg</code>) and cleanup logs (<code>.json</code>).</li>
+        <li><code>rules-version.json</code>: the version of your installed rules database.</li>
+        <li><code>Backups</code>: Registry backup files (<code>.reg</code>), cleanup logs (<code>.json</code>) and previous rule files in <code>rules-*</code> folders before a rules update.</li>
         <li><code>Logs</code>: the local app log (<code>app.log</code>).</li>
         <li><code>Updates</code>: downloaded update installers, if auto-update runs.</li>
         <li><code>settings.json</code>: app settings such as the auto-update choice.</li>
@@ -64,14 +65,16 @@
       <p>The scheduler and the service make no network requests. They clean only the pre-marked entries and write their results to the local files listed above.</p>
       <p>This data stays on your PC. It is not uploaded to us or to anyone else. You can delete it at any time by removing the <code>%LOCALAPPDATA%\WinSweep</code> folder. Uninstalling the app keeps this folder on purpose so your rules, backups and logs are not lost.</p>
 
-      <h2>4. Update check and auto-update</h2>
-      <p>To check for updates, the app sends a standard HTTPS GET request to <code>https://winsweep.vercel.app/api/update</code>. The request contains no personal data, no account ID, no machine ID and no scan data.</p>
-      <p>That request is handled by Vercel, our hosting provider. Like most web hosts, Vercel may process standard request data such as your IP address, browser or client type, requested URL and time of request to deliver the response and protect the service. We do not receive or store a separate copy of this data.</p>
-      <p>The update endpoint asks the GitHub API for the latest WinSweep release from the server side. Your device does not contact GitHub for the update check. If you click a download link on this site, GitHub serves the file under GitHub's own privacy policy.</p>
-      <p>If an update is available and auto-update is on, the app downloads the official installer from the GitHub release page, verifies its SHA-256 checksum, runs the installer silently and closes. The installer is the same signed installer offered on this site. You can turn auto-update off on the About page inside the app.</p>
+      <h2>4. Update checks and auto-update</h2>
+      <p>To check for app updates, the app sends a standard HTTPS GET request to <code>https://winsweep.vercel.app/api/update</code>. To check for separate rules database updates, the app sends a standard HTTPS GET request to <code>https://winsweep.vercel.app/api/rules</code>. These requests contain no personal data, no account ID, no machine ID and no scan data.</p>
+      <p>Those requests are handled by Vercel, our hosting provider. Like most web hosts, Vercel may process standard request data such as your IP address, browser or client type, requested URL and time of request to deliver the response and protect the service. We do not receive or store a separate copy of this data.</p>
+      <p>The app update endpoint asks the GitHub API for the latest WinSweep release from the server side. Your device does not contact GitHub for the update check. If you click a download link on this site, GitHub serves the file under GitHub's own privacy policy.</p>
+      <p>If an app update is available and auto-update is on, the app downloads the official installer from the GitHub release page, verifies its SHA-256 checksum, runs the installer silently and closes. The installer is the same signed installer offered on this site. You can turn auto-update off on the About page inside the app.</p>
+      <p>If a newer rules database is available, the app downloads the six rule files from <code>https://winsweep.vercel.app/rules-db/files/</code>, verifies each SHA-256 checksum and the rule safety policy, copies your old rules to <code>Backups\rules-*</code>, installs the new rules and restarts WinSweep. You can turn automatic rules updates off on the Rule database page. The app sends no scan results or file names when it checks or downloads rules.</p>
+      <p>The separate local tool <code>WinSweep_RulesDB_Updater</code> is not part of the WinSweep app and sends no telemetry. It uploads a new rules database to <code>https://winsweep.vercel.app/api/rules-publish</code> only after you approve the upload in that tool. The upload contains the rule files, a new version number, notes and a publish token. The endpoint commits the files to the WinSweep website repository and does not receive scan results or personal data.</p>
 
       <h2>5. Website data, cookies and analytics</h2>
-      <p>This site is a static website hosted on Vercel, plus the small update endpoint described above.</p>
+      <p>This site is a static website hosted on Vercel, plus the small update check and rules publish endpoints described above.</p>
       <ul>
         <li>No cookies are set by this site.</li>
         <li>No analytics, tracking pixels, advertising or session replay tools are used.</li>
